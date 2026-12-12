@@ -1971,6 +1971,19 @@ bool dense_i8_tc_type_ok(int ggml_type) noexcept {
            ggml_type == kTypeIQ4_XS;
 }
 
+int dense_i8_tc_default_min_t(int ggml_type, int n_in, int n_out) {
+    constexpr int kOff = 9;   // past the 8-row window: the dp4a kernels
+#if !defined(__HIPCC__)
+    static const bool on = [] { const char* e = std::getenv("STRATA_DENSE_STREAM"); return e == nullptr || e[0] != '0'; }();
+    if (!on || current_cc() != 86) return kOff;
+    if ((ggml_type == kTypeQ5_K || ggml_type == kTypeQ6_K) && n_in == 2048 && n_out >= 4096) return 2;   // dense_stream_tc_kernel
+    if (ggml_type == kTypeQ8_0 && n_in >= 2048 && n_out >= 2048) return 3;                               // dense_i8_tc_q8_cpasync_kernel
+#else
+    (void) ggml_type; (void) n_in; (void) n_out;
+#endif
+    return kOff;
+}
+
 bool dense_i8_tc_decode_enabled() {
     static const int env = [] {
         const char* v = std::getenv("STRATA_DENSE_I8_TC");
@@ -2283,6 +2296,7 @@ __global__ void __launch_bounds__(256) dense_i8_tc_q8_smem_bm32_kernel(
 }
 
 #include "dense_q6k_cpasync.cuh"
+#include "dense_stream_tc.cuh"
 
 // ---- Double-Buffered cp.async.cg Q8_0 INT8 Tensor Core Kernel (BM=16, K_CHUNK=256, T=1..64) ----
 // Double-buffers Q8_0 weights and Q8_1 activations via L2-coherent cp.async.cg (LDGSTS.E.BYPASS.128, zero L1 stale
@@ -2556,6 +2570,8 @@ bool dense_i8_tc_mmvq(int ggml_type, const void* weights, const void* x_q8_1, fl
         else              dense_i8_tc_q8_smem_kernel<4, 2, 4><<<grid, 256, 0, s>>>(w, xq, y, n_in, n_out, T);
         return cudaGetLastError() == cudaSuccess;
     }
+
+    if (dense_stream_tc_launch(ggml_type, w, xq, y, n_in, n_out, T, s)) return cudaGetLastError() == cudaSuccess;
 
     if (ggml_type == kTypeQ6_K) {
         const int q6mode = dense_i8_tc_q6k_cpasync_mode(w, xq, n_in);

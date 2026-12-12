@@ -25,6 +25,10 @@ bool dense_i8_tc_type_ok(int ggml_type) noexcept;
 /// True when STRATA_DENSE_I8_TC is enabled for decode verify (default ON on sm_80+ for T >= 4; =0 disables).
 bool dense_i8_tc_decode_enabled();
 
+/// The smallest window (tokens) at which a decode matrix takes dense_i8_tc_mmvq by default: measured per format and shape on
+/// sm_86 (RTX 3090), 9 = never for a window of up to 8.  STRATA_DENSE_I8_TC_MIN_T overrides it for every matrix.
+int dense_i8_tc_default_min_t(int ggml_type, int n_in, int n_out);
+
 /// True when STRATA_PREFILL_DENSE_I8_TC is enabled for prompt prefill (default ON on sm_80+; =0 disables).
 bool dense_i8_tc_prefill_enabled();
 
