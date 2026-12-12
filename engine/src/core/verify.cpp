@@ -108,6 +108,7 @@ bool nv8211_batch_wide() {
 #include "strata/kernels/sampler.hpp"
 #include "strata/core/progress.hpp"
 #include "strata/kernels/shared_expert.hpp"
+#include "strata/kernels/dense_i8_tc.hpp"
 #include "strata/kernels/verify_kernels.hpp"
 #if !defined(STRATA_GPU_METAL)
 #include "strata/kernels/tree_verify_kernels.hpp"
@@ -2411,9 +2412,14 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
                         strata::kernels::native_q8_1_interleave(xq_, xil_, (int) N, n, cs);
                         il_ready = true;
                     }
+                    // one launch for both where the streaming kernel covers them: side by side they share the memory bus and neither ends sooner
+                    const bool both = wqkv->native_type == wg->native_type && wqkv->native_data != nullptr && wg->native_data != nullptr &&
+                                      strata::kernels::dense_i8_tc_mmvq2(wqkv->native_type, wqkv->native_data, qkv + (size_t) tb * C, (int) C,
+                                                                         wg->native_data, z_ + (size_t) tb * ZV, (int) ZV, xq_, (int) N, n, cs);
                     if (!branch(pfork_, cs, side2_, "fork")) return false;
-                    mm(wqkv, qkv + (size_t) tb * C, (int) N, (int) C);
-                    if (g_il) strata::kernels::native_mmvq_il(wg->native_type, wg->native_data, xq_, xil_, z_ + (size_t) tb * ZV,
+                    if (!both) mm(wqkv, qkv + (size_t) tb * C, (int) N, (int) C);
+                    if (both) {}
+                    else if (g_il) strata::kernels::native_mmvq_il(wg->native_type, wg->native_data, xq_, xil_, z_ + (size_t) tb * ZV,
                                                               (int) N, (int) ZV, n, side2_);
                     else native_mmvq(wg->native_type, wg->native_data, xq_, z_ + (size_t) tb * ZV, (int) N, (int) ZV, n, side2_);
                     if (cudaEventRecord(pjoin_, side2_) != cudaSuccess) { err = "verify: the gate projection's branch could not join"; return false; }

@@ -9,6 +9,7 @@
 #include "strata/kernels/pdl.hpp"
 
 #include <cuda_runtime.h>
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -18,6 +19,7 @@
 
 namespace strata::kernels {
 namespace {
+#include "bf16_split.cuh"
 
 // The FP32-activation MMVF implementation below is adapted from llama.cpp
 // 3cf03257f219afbe7334045ff7c6a06ac68c627d, ggml/src/ggml-cuda/{mmvf.cu,common.cuh}.
@@ -580,6 +582,16 @@ __global__ void bf16_f32_mmvf_multi_aux_cta_kernel(const float* __restrict__ x, 
 bool bf16_gemv_fp32_mmvf_multi_aux(const float* x, int64_t ldx, const uint16_t* w, float* y, int64_t ldy,
                                    int64_t n_in, int64_t n_out, int n_tok, const uint16_t* w_aux, float* y_aux,
                                    int64_t ldy_aux, void* stream) {
+#if !defined(__HIPCC__)
+    if (x != nullptr && w != nullptr && y != nullptr && w_aux != nullptr && y_aux != nullptr && n_out == 256 &&
+        bf16_split::launch(x, ldx, w, w_aux, {y, ldy, (int) n_out, y_aux, ldy_aux, nullptr, nullptr}, (int) n_out + 1, (int) n_in, n_tok, false,
+                           (cudaStream_t) stream)) {
+        const cudaError_t result = cudaGetLastError();
+        if (result != cudaSuccess)
+            throw std::runtime_error(std::string("bf16_split launch: ") + cudaGetErrorString(result));
+        return true;
+    }
+#endif
 #ifdef STRATA_Q4_OPT
     if (strata::core::q4_opt_enabled() && n_tok == 1 && n_out >= 64 && n_in > 0 && (n_in & 1) == 0 && x != nullptr && w != nullptr &&
         y != nullptr && w_aux != nullptr && y_aux != nullptr && (reinterpret_cast<uintptr_t>(x) & 7u) == 0) {
@@ -1155,6 +1167,15 @@ void bf16_gemv_fp32_mmvf_multi(const float* x, int64_t ldx, const uint16_t* w, f
     if (n_tok < 1 || n_tok > STRATA_VERIFY_MAX_T || n_in <= 0 || (n_in & 1) != 0 || n_out <= 0 || (ldx & 1) != 0 ||
         x == nullptr || w == nullptr || y == nullptr || (reinterpret_cast<uintptr_t>(x) & 7u) != 0)
         throw std::invalid_argument("bf16_gemv_fp32_mmvf_multi: 1..8 rows (16 in a wide build), even n_in/ldx, aligned pointers");
+#if !defined(__HIPCC__)
+    if (n_out >= 64 && n_out % 16 == 0 && bf16_split::launch(x, ldx, w, nullptr, {y, ldy, (int) n_out, nullptr, 0, nullptr, nullptr}, (int) std::min<int64_t>(n_out, 1 << 20),
+                                                             (int) n_in, n_tok, false, (cudaStream_t) stream)) {
+        const cudaError_t result = cudaGetLastError();
+        if (result != cudaSuccess)
+            throw std::runtime_error(std::string("bf16_split launch: ") + cudaGetErrorString(result));
+        return;
+    }
+#endif
 #if STRATA_VERIFY_MAX_T > 16
     if (n_tok > 16 && n_in >= 256 && n_out >= 64) {
         static const bool router_wide = [] {

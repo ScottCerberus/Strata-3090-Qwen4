@@ -32,6 +32,7 @@
 
 namespace strata::kernels {
 namespace {
+#include "bf16_split.cuh"
 
 constexpr int S = 128;          // GDN state size
 static_assert(S == strata::core::kCompiledGeometry.ssm_state_size, "verify_kernels is compiled for core/geometry.hpp");
@@ -768,7 +769,7 @@ __global__ void __launch_bounds__(S * RG) gdn_out_norm_kernel(const float* __res
     }
 }
 
-#if !defined(__HIPCC__) && STRATA_VERIFY_MAX_T >= 16
+#if !defined(__HIPCC__)
 #if defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 900)
 #define STRATA_GDN_PDL_RESTRICT
 #else
@@ -1835,6 +1836,12 @@ void gdn_ab_multi(const float* x, const uint16_t* w_alpha, const uint16_t* w_bet
     }
     const unsigned blocks = (unsigned) ((2 * h_v + 1) / 2);
     cudaStream_t st = (cudaStream_t) stream;
+#if !defined(__HIPCC__)
+    if (bf16_split::launch(x, n_embd, w_alpha, w_beta, {gate, h_v, h_v, beta, h_v, dt, ssm_a}, 2 * h_v, n_embd, n_tok, true, st)) {
+        check("gdn_ab_split");
+        return;
+    }
+#endif
     switch (n_tok) {
         case 1: gdn_ab_multi_kernel<1, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok, gdn_ab_fast()); break;
         case 2: gdn_ab_multi_kernel<2, true><<<blocks, 64, 0, st>>>(x, w_alpha, w_beta, dt, ssm_a, gate, beta, n_embd, h_v, n_tok, gdn_ab_fast()); break;
@@ -1950,7 +1957,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
         std::fprintf(stderr, "gdn_step_norm_multi: invalid arguments\n");
         std::exit(1);
     }
-#if !defined(__HIPCC__) && STRATA_VERIFY_MAX_T >= 16
+#if !defined(__HIPCC__)
     {
         // STRATA_GDN_W64_PIPE: 0-ULP bit-exact double-buffered cp.async.cg GDN recurrence + 128-thread norm.
         // Default 1 on desktop sm_120 (sm_121 Spark excluded) for T>=16 (WARPS=1, 512 CTAs, 0 __syncthreads());
@@ -2036,6 +2043,12 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                     strata::is_sm120(maj, mnr) && strata::nv8211_device(dev)) {
                     return 2;
                 }
+                (void) cudaGetLastError();
+            }
+            {   // compute capability 8.6: the same bits, 1 - 8 tokens 5.1 .. 15.4 us -> 5.1 .. 10.7 us a layer on an RTX 3090
+                int dev = 0, maj = 0, mnr = 0;
+                if (cudaGetDevice(&dev) == cudaSuccess && cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
+                    cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess && maj == 8 && mnr == 6) return 2;
                 (void) cudaGetLastError();
             }
             return 0;

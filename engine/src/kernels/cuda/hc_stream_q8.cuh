@@ -52,8 +52,8 @@ __global__ void __launch_bounds__(THREADS) gr_down_hcs_kernel(GrMulti m, float* 
     constexpr int TILES = RB / 16, SPLIT = WARPS / TILES, NBW = NB / SPLIT, RG = LR / RB;
     static_assert(NB * Q8B % 16 == 0 && NB % SPLIT == 0 && SPLIT >= 1 && RG >= HC && NKC * LR <= D && 2 * RG * NKC <= N, "hcs down shape");
     __shared__ __align__(16) uint4 sw[RB][ROW16];
-    __shared__ __align__(16) int8_t xh[T][KC];
-    __shared__ __align__(16) uint8_t xl[T][KC];
+    __shared__ __align__(16) int8_t xh[T][KC + 16];    // + 16: the tokens' rows start in different banks
+    __shared__ __align__(16) uint8_t xl[T][KC + 16];
     __shared__ float xd[T][NB];
     __shared__ float red[2][WARPS][T];
     __shared__ float acc_s[SPLIT][RB][8];

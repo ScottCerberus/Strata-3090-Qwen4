@@ -91,24 +91,28 @@ __device__ __forceinline__ void stream_eval_q6k(const uint8_t* p0, const uint8_t
 }
 #endif
 
-template <int GTYPE, int W>
+template <int GTYPE, int W, int NS = 2>   // NS: chunks of weights held a warp, NS - 1 of them on their way
 __global__ void __launch_bounds__(W * 32) dense_stream_tc_kernel(const uint8_t* __restrict__ weights, const Q81Block* __restrict__ xq,
-                                                               float* __restrict__ y, int n_out, int T) {
+                                                               float* __restrict__ y, int n_out, int T,
+                                                               const uint8_t* __restrict__ weights2 = nullptr, float* __restrict__ y2 = nullptr, int n_out2 = 0) {   // a second matrix on the same input
 #if !defined(__HIPCC__) && defined(__CUDA_ARCH__) && (__CUDA_ARCH__ >= 800)
     using F = StreamFmt<GTYPE>;
     constexpr int CH = 8;                       // superblocks a row (n_in = 2048)
     constexpr size_t RB = (size_t) CH * F::bytes;   // a multiple of 16 for both formats
     __shared__ StreamX x;
-    __shared__ alignas(16) uint8_t sw[W][2][16][F::stride];
+    __shared__ alignas(16) uint8_t sw[W][NS][16][F::stride];
     const int tid = (int) threadIdx.x, warp = tid >> 5, lane = tid & 31, g = lane >> 2, tig = lane & 3;
-    const int tiles = (n_out + 15) >> 4, step = (int) gridDim.x * W;
+    const int tiles1 = (n_out + 15) >> 4, tiles = tiles1 + ((n_out2 + 15) >> 4), step = (int) gridDim.x * W;
 
     auto stage = [&](int tile, int c, int slot) {   // superblock c of the 16 rows of a tile
         const size_t off = ((size_t) c * F::bytes) & ~(size_t) 15;
+        const bool second = tile >= tiles1;
+        const uint8_t* const wb = second ? weights2 : weights;
+        const int t1 = second ? tile - tiles1 : tile, nr = second ? n_out2 : n_out;
         for (int i = lane; i < 16 * F::segs; i += 32) {
-            const int row = i & 15, seg = i >> 4, r = tile * 16 + row;
-            const bool ok = r < n_out;
-            const uint8_t* src = weights + (ok ? (size_t) r * RB + off + (size_t) seg * 16u : 0);
+            const int row = i & 15, seg = i >> 4, r = t1 * 16 + row;
+            const bool ok = r < nr;
+            const uint8_t* src = wb + (ok ? (size_t) r * RB + off + (size_t) seg * 16u : 0);
             const unsigned dst = (unsigned) __cvta_generic_to_shared(&sw[warp][slot][row][seg * 16]);
             const int n = ok ? 16 : 0;
             asm volatile("cp.async.cg.shared.global [%0], [%1], 16, %2;" :: "r"(dst), "l"(src), "r"(n) : "memory");
@@ -117,7 +121,13 @@ __global__ void __launch_bounds__(W * 32) dense_stream_tc_kernel(const uint8_t* 
     };
 
     int tile = (int) blockIdx.x * W + warp;
-    if (tile < tiles) stage(tile, 0, 0);
+    auto ahead = [&](int c, int d, int slot) {   // stage the chunk d after chunk c of this tile
+        const int k = c + d, nt = tile + (k >= CH ? step : 0);
+        if (nt < tiles) stage(nt, k >= CH ? k - CH : k, slot);
+        else asm volatile("cp.async.commit_group;" ::: "memory");
+    };
+#pragma unroll
+    for (int d = 0; d < NS - 1; ++d) ahead(0, d, d);
     for (int i = tid; i < 64 * 8; i += W * 32) {
         const int tk = i & 7, b = i >> 3;
         uint32_t* q = reinterpret_cast<uint32_t*>(x.q[b][tk]);
@@ -142,14 +152,11 @@ __global__ void __launch_bounds__(W * 32) dense_stream_tc_kernel(const uint8_t* 
     int slot = 0;
     for (; tile < tiles; tile += step) {
         float acc[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-        for (int c = 0; c < CH; ++c, slot ^= 1) {
-            const int nt = c + 1 < CH ? tile : tile + step, nc = c + 1 < CH ? c + 1 : 0;
-            if (nt < tiles) {
-                stage(nt, nc, slot ^ 1);
-                asm volatile("cp.async.wait_group 1;" ::: "memory");
-            } else {
-                asm volatile("cp.async.wait_group 0;" ::: "memory");
-            }
+        for (int c = 0; c < CH; ++c, slot = slot + 1 == NS ? 0 : slot + 1) {
+            ahead(c, NS - 1, slot == 0 ? NS - 1 : slot - 1);
+            if constexpr (NS == 2)      asm volatile("cp.async.wait_group 1;" ::: "memory");
+            else if constexpr (NS == 3) asm volatile("cp.async.wait_group 2;" ::: "memory");
+            else                        asm volatile("cp.async.wait_group 3;" ::: "memory");
             __syncwarp();
             const int o = (c * F::bytes) & 15;
             const uint8_t* p0 = sw[warp][slot][g] + o;
@@ -158,18 +165,21 @@ __global__ void __launch_bounds__(W * 32) dense_stream_tc_kernel(const uint8_t* 
             else                              stream_eval_q6k(p0, p1, (c & 1) != 0, x, c * 8, g, tig, acc);
             __syncwarp();
         }
-        const int r0 = tile * 16 + g, r1 = r0 + 8, t0 = 2 * tig, t1 = t0 + 1;
+        const bool second = tile >= tiles1;
+        float* const yo = second ? y2 : y;
+        const int no = second ? n_out2 : n_out;
+        const int r0 = (second ? tile - tiles1 : tile) * 16 + g, r1 = r0 + 8, t0 = 2 * tig, t1 = t0 + 1;
         if (t0 < T) {
-            if (r0 < n_out) y[(size_t) t0 * n_out + r0] = acc[0];
-            if (r1 < n_out) y[(size_t) t0 * n_out + r1] = acc[2];
+            if (r0 < no) yo[(size_t) t0 * no + r0] = acc[0];
+            if (r1 < no) yo[(size_t) t0 * no + r1] = acc[2];
         }
         if (t1 < T) {
-            if (r0 < n_out) y[(size_t) t1 * n_out + r0] = acc[1];
-            if (r1 < n_out) y[(size_t) t1 * n_out + r1] = acc[3];
+            if (r0 < no) yo[(size_t) t1 * no + r0] = acc[1];
+            if (r1 < no) yo[(size_t) t1 * no + r1] = acc[3];
         }
     }
 #else
-    (void) weights; (void) xq; (void) y; (void) n_out; (void) T;
+    (void) weights; (void) xq; (void) y; (void) n_out; (void) T; (void) weights2; (void) y2; (void) n_out2;
 #endif
 }
 
@@ -194,6 +204,21 @@ static bool dense_stream_tc_launch(int type, const uint8_t* w, const Q81Block* x
     return true;
 #else
     (void) type; (void) w; (void) xq; (void) y; (void) n_in; (void) n_out; (void) T; (void) s;
+    return false;
+#endif
+}
+
+// two Q5_K matrices on the same input in one launch (a recurrent layer's q / k / v and its output gate)
+static bool dense_stream_tc_launch2(int type, const uint8_t* w, float* y, int n_out, const uint8_t* w2, float* y2, int n_out2, const Q81Block* xq, int n_in, int T, cudaStream_t s) {
+#if !defined(__HIPCC__)
+    auto env = [](const char* n, int d) { const char* e = std::getenv(n); return e != nullptr && e[0] != '\0' ? std::atoi(e) : d; };
+    static const bool on = env("STRATA_DENSE_STREAM", 1) != 0 && env("STRATA_DENSE_STREAM_PAIR", 1) != 0;
+    if (!on || T < 2 || T > 8 || n_in != 2048 || type != kTypeQ5_K || (((uintptr_t) w | (uintptr_t) w2) & 15u) != 0 || current_cc() != 86 || n_out % 16 || n_out2 % 16) return false;
+    const int tiles = (n_out + n_out2) / 16;
+    dense_stream_tc_kernel<kTypeQ5_K, 4><<<(unsigned) std::min((tiles + 3) / 4, 82), 128, 0, s>>>(w, xq, y, n_out, T, w2, y2, n_out2);   // one block an SM: two share its L1 and lose a quarter
+    return true;
+#else
+    (void) type; (void) w; (void) y; (void) n_out; (void) w2; (void) y2; (void) n_out2; (void) xq; (void) n_in; (void) T; (void) s;
     return false;
 #endif
 }

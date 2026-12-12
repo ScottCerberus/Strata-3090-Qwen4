@@ -2539,6 +2539,7 @@ bool dense_i8_tc_mmvq(int ggml_type, const void* weights, const void* x_q8_1, fl
         const char* e = std::getenv("STRATA_Q8_SMEM");
         return !(e != nullptr && e[0] == '0');
     }();
+    if (ggml_type == kTypeQ8_0 && dense_stream_tc_launch(ggml_type, w, xq, y, n_in, n_out, T, s)) return cudaGetLastError() == cudaSuccess;
     if (q8_smem && ggml_type == kTypeQ8_0 && (n_in % 256) == 0 && (((uintptr_t) w & 15u) == 0)) {
         const int cpmode = dense_i8_tc_cpasync_mode(w, xq, n_in);
         if (cpmode == 2 && (T <= 8 || STRATA_VERIFY_MAX_T > 8)) {
@@ -2744,6 +2745,12 @@ bool dense_i8_tc_prefill(const uint16_t* X_f16, int ggml_type, const void* W_blo
         default: return false;
     }
     return cudaGetLastError() == cudaSuccess;
+}
+
+bool dense_i8_tc_mmvq2(int ggml_type, const void* w1, float* y1, int n_out1, const void* w2, float* y2, int n_out2, const void* x_q8_1, int n_in, int T, void* stream) {
+    if (!dense_i8_tc_decode_enabled() || w1 == nullptr || w2 == nullptr || y1 == nullptr || y2 == nullptr || x_q8_1 == nullptr) return false;
+    return dense_stream_tc_launch2(ggml_type, static_cast<const uint8_t*>(w1), y1, n_out1, static_cast<const uint8_t*>(w2), y2, n_out2,
+                                   static_cast<const Q81Block*>(x_q8_1), n_in, T, static_cast<cudaStream_t>(stream)) && cudaGetLastError() == cudaSuccess;
 }
 
 }  // namespace strata::kernels

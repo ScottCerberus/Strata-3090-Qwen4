@@ -38,6 +38,10 @@ bool dense_i8_tc_prefill_enabled();
 bool dense_i8_tc_mmvq(int ggml_type, const void* weights, const void* x_q8_1, float* y,
                       int n_in, int n_out, int T, void* stream);
 
+/// Two matrices of one format on the same input in one launch; false (nothing launched) where the streaming kernel does not cover them.
+bool dense_i8_tc_mmvq2(int ggml_type, const void* w1, float* y1, int n_out1, const void* w2, float* y2, int n_out2, const void* x_q8_1,
+                       int n_in, int T, void* stream);
+
 /// Required scratch bytes for `dense_i8_tc_prefill` (holds quantized `block_q8_1` rows for `T` tokens of width `K`).
 size_t dense_i8_tc_prefill_scratch_bytes(int64_t T, int64_t K);
 
