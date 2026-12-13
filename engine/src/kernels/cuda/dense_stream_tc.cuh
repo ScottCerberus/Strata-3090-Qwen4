@@ -187,7 +187,7 @@ __global__ void __launch_bounds__(W * 32) dense_stream_tc_kernel(const uint8_t* 
 static bool dense_stream_tc_launch(int type, const uint8_t* w, const Q81Block* xq, float* y, int n_in, int n_out, int T, cudaStream_t s) {
 #if !defined(__HIPCC__)
     auto env = [](const char* n, int d) { const char* e = std::getenv(n); return e != nullptr && e[0] != '\0' ? std::atoi(e) : d; };
-    static const bool on = env("STRATA_DENSE_STREAM", 1) != 0;
+    static const bool on = strata::core::tuned_switch("STRATA_DENSE_STREAM");
     static const int ew = env("STRATA_DENSE_STREAM_W", 0), ep = env("STRATA_DENSE_STREAM_P", 0);
     if (!on || T > 8 || n_in != 2048 || (type != kTypeQ5_K && type != kTypeQ6_K) || ((uintptr_t) w & 15u) != 0 || current_cc() < 80) return false;
     const int tiles = (n_out + 15) / 16, W = ew ? ew : (type == kTypeQ5_K ? 4 : 3);   // a block's shared memory is at most 48 KiB: 4 warps of Q5_K, 3 of Q6_K
@@ -212,7 +212,7 @@ static bool dense_stream_tc_launch(int type, const uint8_t* w, const Q81Block* x
 static bool dense_stream_tc_launch2(int type, const uint8_t* w, float* y, int n_out, const uint8_t* w2, float* y2, int n_out2, const Q81Block* xq, int n_in, int T, cudaStream_t s) {
 #if !defined(__HIPCC__)
     auto env = [](const char* n, int d) { const char* e = std::getenv(n); return e != nullptr && e[0] != '\0' ? std::atoi(e) : d; };
-    static const bool on = env("STRATA_DENSE_STREAM", 1) != 0 && env("STRATA_DENSE_STREAM_PAIR", 1) != 0;
+    static const bool on = strata::core::tuned_switch("STRATA_DENSE_STREAM") && env("STRATA_DENSE_STREAM_PAIR", 1) != 0;
     if (!on || T < 2 || T > 8 || n_in != 2048 || type != kTypeQ5_K || (((uintptr_t) w | (uintptr_t) w2) & 15u) != 0 || current_cc() != 86 || n_out % 16 || n_out2 % 16) return false;
     const int tiles = (n_out + n_out2) / 16;
     dense_stream_tc_kernel<kTypeQ5_K, 4><<<(unsigned) std::min((tiles + 3) / 4, 82), 128, 0, s>>>(w, xq, y, n_out, T, w2, y2, n_out2);   // one block an SM: two share its L1 and lose a quarter

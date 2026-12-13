@@ -324,6 +324,7 @@ __global__ void __launch_bounds__(THREADS) gr_up_hcs_kernel(GrMulti m) {
 static bool hc_stream_on() {
     static const int env = [] { const char* e = std::getenv("STRATA_HC_STREAM"); return e && e[0] ? (std::atoi(e) != 0 ? 1 : 0) : -1; }();
     if (env >= 0) return env == 1;
+    if (!strata::core::tuned_model_flag()) return false;   // strata/core/tuned_model.hpp
     static int sm[64] = {};
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;

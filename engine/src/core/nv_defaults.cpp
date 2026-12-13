@@ -93,7 +93,6 @@ std::vector<std::pair<std::string, std::string>> nv_default_env(int major, int m
             {"STRATA_ADAPT_LAG", "2"},
             {"STRATA_CPU_IQ_ALL_EXACT1", "1"},   // A4000 -3.3, 3060 -0.6
             {"STRATA_SIDE_MIXER", "2"},          // A4000 -1.2, 3060 -2.3
-            {"STRATA_QSA_SPLIT_ATTN", "1"},      // RTX 3090, Qwen4-35B-A3B, windows of 8: 10.50 -> 10.32 ms a round
             {"STRATA_ATTN_DAILY", "1"},          // -1.2, -1.3
             {"STRATA_GR_UP75", "1"},             // -0.9, -1.8
             {"STRATA_GU_SWIGLU", "1"},           // -0.8, -1.4

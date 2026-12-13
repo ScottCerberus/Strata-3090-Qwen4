@@ -103,7 +103,7 @@ static bool on() {
         int mj = 0, mn = 0;
         cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, dev);
         cudaDeviceGetAttribute(&mn, cudaDevAttrComputeCapabilityMinor, dev);
-        per_dev[dev] = (env >= 0 ? env == 1 : (mj == 8 && mn == 6)) ? 2 : 1;
+        per_dev[dev] = (env >= 0 ? env == 1 : (strata::core::tuned_model_flag() && mj == 8 && mn == 6)) ? 2 : 1;
     }
     return per_dev[dev] == 2;
 }

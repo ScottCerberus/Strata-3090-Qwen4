@@ -162,7 +162,7 @@ __global__ void __launch_bounds__(64) sh_down_stream_kernel(const uint8_t* __res
 static bool stream_launch(int T, const float* x, const NativeSharedWeights& nw, float* out, int64_t n_embd, int64_t n_ff, cudaStream_t cs) {
     auto al = [](const void* p) { return (reinterpret_cast<uintptr_t>(p) & 15u) == 0; };
     const char* e = std::getenv("STRATA_SH_STREAM_TC");
-    if (e != nullptr && e[0] == '0') return false;
+    if (!strata::core::tuned_switch("STRATA_SH_STREAM_TC")) return false;
     int dev = 0, mj = 0, mn = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) return false;
     cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, dev);

@@ -1,3 +1,4 @@
+#include "strata/core/tuned_model.hpp"
 #include "strata/core/bw_dense_defaults.hpp"
 #include "strata/core/q4_opt.hpp"
 #include "strata/kernels/bf16_gemv.hpp"

@@ -11,6 +11,7 @@
 //   - Prompt prefill (`dense_i8_tc_prefill`): quantizes FP16 activations -> block_q8_1 into caller's scratch, then runs
 //     64-row x 64-token INT8 Tensor Core tiles reading quantized GGUF weight blocks directly (no global FP16 weight
 //     dequantization round-trip).
+#include "strata/core/tuned_model.hpp"
 #include "strata/kernels/dense_i8_tc.hpp"
 #include "strata/kernels/window_limits.hpp"
 #include "strata/kernels/pdl.hpp"
@@ -1974,7 +1975,7 @@ bool dense_i8_tc_type_ok(int ggml_type) noexcept {
 int dense_i8_tc_default_min_t(int ggml_type, int n_in, int n_out) {
     constexpr int kOff = 9;   // past the 8-row window: the dp4a kernels
 #if !defined(__HIPCC__)
-    static const bool on = [] { const char* e = std::getenv("STRATA_DENSE_STREAM"); return e == nullptr || e[0] != '0'; }();
+    static const bool on = strata::core::tuned_switch("STRATA_DENSE_STREAM");
     if (!on || current_cc() != 86) return kOff;
     if ((ggml_type == kTypeQ5_K || ggml_type == kTypeQ6_K) && n_in == 2048 && n_out >= 4096) return 2;   // dense_stream_tc_kernel
     if (ggml_type == kTypeQ8_0 && n_in >= 2048 && n_out >= 2048) return 3;                               // dense_i8_tc_q8_cpasync_kernel

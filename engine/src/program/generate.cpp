@@ -40,6 +40,7 @@
 #include "strata/core/gfx12_chunk.hpp"
 #include "strata/core/nv_chunk.hpp"
 #include "strata/core/nv_defaults.hpp"
+#include "strata/core/tuned_model.hpp"
 #include "strata/core/watchdog_limits.hpp"
 #include "strata/core/adapt_coverage_rules.hpp"
 #include "strata/core/low_vram_rules.hpp"
@@ -4711,6 +4712,25 @@ int main(int argc, char** argv) {
                              "on Windows HIP (RX 7900 XTX: the commit charge jumped ~70 GB, exit code 0xC0000409, "
                              "#1630); 7500 and below were stable. Kept as asked; a bare --prefill auto stops at %lld\n",
                      o.prefill_cap_warn.c_str(), (long long) strata::platform::host_limits::kWinHipAutoChunkCap);
+#if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)
+    if (!o.native_preset.empty()) {   // the sm_86 streaming kernels: only for the models they were checked with (strata/core/tuned_model.hpp)
+        std::string first = o.native_preset;
+        try { first = strata::gguf_split_paths(o.native_preset).front(); } catch (const std::exception&) {}   // the load below reports it
+        if (strata::core::tuned_model_detect(first) && std::getenv("STRATA_QSA_SPLIT_ATTN") == nullptr) {
+            const char* pv = std::getenv("STRATA_PRIMARY_DEVICE");
+            const int pd = pv != nullptr ? std::atoi(pv) : 0;
+            int mj = 0, mn = 0;
+            if (cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, pd) == cudaSuccess &&
+                cudaDeviceGetAttribute(&mn, cudaDevAttrComputeCapabilityMinor, pd) == cudaSuccess && mj == 8 && mn == 6) {
+#if defined(_WIN32)
+                _putenv_s("STRATA_QSA_SPLIT_ATTN", "1");   // RTX 3090, Qwen4-35B-A3B, windows of 8: 10.50 -> 10.32 ms a round
+#else
+                setenv("STRATA_QSA_SPLIT_ATTN", "1", 0);
+#endif
+            } else (void) cudaGetLastError();
+        }
+    }
+#endif
     strata::spec::SuffixDrafter::set_v2_default(false);   // REVIEW-NV M3: the released suffix index unless the main card takes the #8211 defaults (below)
 #if !defined(STRATA_USE_HIP) && !defined(STRATA_GPU_METAL)
     // the start-up line about K-quant experts: the default is set here (before any engine code reads its switches), the line is printed once the expert layout is

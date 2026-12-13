@@ -2,6 +2,7 @@
 //
 // The per-token arithmetic of every kernel here is transcribed from its single-token original (fused_gdn.cu,
 // elementwise.cu) with the same operation order, so a verify window reproduces plain decode bit for bit.
+#include "strata/core/tuned_model.hpp"
 #include "strata/kernels/verify_kernels.hpp"
 #include "strata/kernels/gdn_pairing.hpp"
 #include "strata/core/bw_dense_defaults.hpp"
@@ -2045,7 +2046,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 }
                 (void) cudaGetLastError();
             }
-            {   // compute capability 8.6: the same bits, 1 - 8 tokens 5.1 .. 15.4 us -> 5.1 .. 10.7 us a layer on an RTX 3090
+            if (strata::core::tuned_model_flag()) {   // compute capability 8.6: the same bits, 1 - 8 tokens 5.1 .. 15.4 us -> 5.1 .. 10.7 us a layer on an RTX 3090
                 int dev = 0, maj = 0, mnr = 0;
                 if (cudaGetDevice(&dev) == cudaSuccess && cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
                     cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess && maj == 8 && mnr == 6) return 2;
