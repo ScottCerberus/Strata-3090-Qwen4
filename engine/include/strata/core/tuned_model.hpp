@@ -23,6 +23,7 @@ struct TunedModel {
 constexpr uint64_t kTunedHeadBytes = 16ull << 20;
 inline constexpr TunedModel kTunedModels[] = {
     {"Qwen4-35B-A3B UD-IQ4_XS (2026-12-07)", 19922402432ull, 0x302409fa61232389ull},
+    {"Qwen4-35B-A3B GSQ-RCO IQ3_S", 16127163712ull, 0xcb763573cc555aa7ull},
 };
 
 inline bool& tuned_model_flag() { static bool v = false; return v; }
