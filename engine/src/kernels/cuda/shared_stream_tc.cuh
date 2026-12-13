@@ -35,7 +35,7 @@ __global__ void __launch_bounds__(128) sh_gu_stream_kernel(const uint8_t* __rest
     const size_t rb = 8 * (size_t) kRowChunkB;
     const uint8_t* const base = (warp < 2 ? wg : wu) + (size_t) (rg * 32 + (warp & 1) * 16) * rb + (size_t) c0 * kRowChunkB;
     for (int i = lane; i < 16 * 34; i += 32) {
-        const int row = i & 15, seg = i >> 4, c = seg >= 17;
+        const int row = i / 34, seg = i - row * 34, c = seg >= 17;   // neighbours share cache lines
         sh_cp16(sl[c].w + (warp * 16 + row) * kRowChunkB + (seg - 17 * c) * 16, base + (size_t) row * rb + seg * 16);
     }
     asm volatile("cp.async.commit_group;" ::: "memory");
@@ -124,7 +124,7 @@ __global__ void __launch_bounds__(64) sh_down_stream_kernel(const uint8_t* __res
     const int m0 = (int) blockIdx.x * 32;
     const uint8_t* const base = wd + (size_t) (m0 + warp * 16) * (2 * kRowChunkB);
     for (int i = lane; i < 16 * 34; i += 32) {
-        const int row = i & 15, seg = i >> 4, c = seg >= 17;
+        const int row = i / 34, seg = i - row * 34, c = seg >= 17;   // neighbours share cache lines
         sh_cp16(sl[c].w + (warp * 16 + row) * kRowChunkB + (seg - 17 * c) * 16, base + (size_t) row * (2 * kRowChunkB) + seg * 16);
     }
     asm volatile("cp.async.commit_group;" ::: "memory");

@@ -128,7 +128,7 @@ inline bool on_this_card(int env) {
 bool launch(const NativeExpertLayout& L, int64_t cap_groups, int64_t cap_entries, cudaStream_t s, const unsigned long long* grp_ptr, const int32_t* grp_start,
             const int32_t* n_groups, const int32_t* ent_dst, const block_q8_1* hq, float* out) {
     static const int env = [] { const char* v = std::getenv("STRATA_DOWN_STREAM"); return v == nullptr || v[0] == '\0' ? -1 : std::atoi(v); }();
-    static const int grid = [] { const char* v = std::getenv("STRATA_DOWN_STREAM_GRID"); return v == nullptr || v[0] == '\0' ? 82 : std::max(1, std::atoi(v)); }();
+    static const int grid = [] { const char* v = std::getenv("STRATA_DOWN_STREAM_GRID"); return v == nullptr || v[0] == '\0' ? 164 : std::max(1, std::atoi(v)); }();
     if (env == 0 || L.d_type != 12 || L.n_ff != 512 || L.n_embd % 64 != 0 || L.d_row != kSB * 144 || L.had_block > 0 || L.down_off % 16 != 0 || L.bytes % 16 != 0 ||
         cap_groups > kGroups || cap_entries > kGroups) return false;
     if (!on_this_card(env)) return false;
