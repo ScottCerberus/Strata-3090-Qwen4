@@ -7802,7 +7802,13 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
 #endif
                            L.gu_type == 40) &&
                           L.n_ff % 32 == 0);
-    if (fused_gu && g_exp_phase != 2 && !w64_tc_gu_done) {
+#if !defined(__HIPCC__)
+    const bool gu_streamed = fused_gu && g_exp_phase != 2 && !w64_tc_gu_done && !g_old_kernels &&
+                             down_stream::launch_gu(L, cap_groups, cap_entries, s, grp_ptr, grp_start, n_groups, ent_tok, X, hq);
+#else
+    constexpr bool gu_streamed = false;
+#endif
+    if (fused_gu && g_exp_phase != 2 && !w64_tc_gu_done && !gu_streamed) {
         const dim3 gl((unsigned) (L.n_ff / 32), (unsigned) cap_groups);
         const size_t sh = (size_t) LDS_NT * (size_t) (L.n_embd / 32) * sizeof(block_q8_1);
 #define STRATA_GU_FUSED_PDL(T) launch_pdl(native_gu_fused_kernel<T>, gl, dim3(256), sh, s, grp_ptr, grp_start, n_groups, ent_tok, X, L, hq)

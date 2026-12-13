@@ -1977,7 +1977,8 @@ int dense_i8_tc_default_min_t(int ggml_type, int n_in, int n_out) {
 #if !defined(__HIPCC__)
     static const bool on = strata::core::tuned_switch("STRATA_DENSE_STREAM");
     if (!on || current_cc() != 86) return kOff;
-    if ((ggml_type == kTypeQ5_K || ggml_type == kTypeQ6_K) && n_in == 2048 && n_out >= 4096) return 2;   // dense_stream_tc_kernel
+    if ((ggml_type == kTypeQ5_K || ggml_type == kTypeQ6_K || ggml_type == kTypeQ4_K || ggml_type == kTypeIQ4_XS) &&
+        ((n_in == 2048 && n_out >= 4096) || (n_in == 4096 && n_out >= 2048))) return n_in == 2048 ? 2 : 4;                  // dense_stream_tc_kernel
     if (ggml_type == kTypeQ8_0 && n_in >= 2048 && n_out >= 2048) return 3;                               // dense_i8_tc_q8_cpasync_kernel
 #else
     (void) ggml_type; (void) n_in; (void) n_out;
