@@ -1,7 +1,8 @@
-// strata/core/tuned_card.hpp - the streaming kernels are on only for the card they were measured on, the GeForce RTX 3090.
+// strata/core/tuned_card.hpp - the streaming kernels are on only for the GeForce RTX 3090, the card they were measured on, and the RTX 3090 Ti.
 //
-// Compute capability 8.6 is the whole RTX 30 series and its workstation cards; 82 SMs of it is the RTX 3090 (3080: 68 or 70, 3080 Ti: 80, 3090 Ti and
-// RTX A6000: 84).  The block counts of these kernels (164, 82) and their switch points are that card's, so another card keeps the kernels it had.
+// Compute capability 8.6 is the whole RTX 30 series and its workstation cards; 82 SMs of it is the RTX 3090 (3080: 68 or 70, 3080 Ti: 80).  The 3090 Ti is
+// the same chip with 84, and so is the RTX A6000, so that one is told by its name.  The block counts of these kernels (164, 82) and their switch points are
+// the 3090's: NOT MEASURED on a 3090 Ti.  Every other card keeps the kernels it had.
 //   STRATA_TUNED_CARD=1 treats every 8.6 card as that one (to measure another), =0 none.  A kernel's own switch set to 1 still turns it on by hand.
 // CUDA only: include it where cuda_runtime.h is the real one.
 #pragma once
@@ -10,6 +11,7 @@
 
 #include <atomic>
 #include <cstdlib>
+#include <cstring>
 
 namespace strata::core {
 
@@ -27,7 +29,13 @@ inline bool tuned_card(int dev) {
             (void) cudaGetLastError();
             return false;
         }
-        k = mj == 8 && mn == 6 && (forced ? e[0] != '0' : sm == 82) ? 2 : 1;
+        bool listed = sm == 82;
+        if (!forced && mj == 8 && mn == 6 && sm == 84) {
+            cudaDeviceProp p{};
+            if (cudaGetDeviceProperties(&p, dev) == cudaSuccess) listed = std::strstr(p.name, "RTX 3090 Ti") != nullptr;
+            else (void) cudaGetLastError();
+        }
+        k = mj == 8 && mn == 6 && (forced ? e[0] != '0' : listed) ? 2 : 1;
         known[dev].store(k, std::memory_order_relaxed);
     }
     return k == 2;

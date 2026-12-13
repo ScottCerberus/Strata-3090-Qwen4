@@ -4724,7 +4724,7 @@ int main(int argc, char** argv) {
             const int pd = pv != nullptr ? std::atoi(pv) : 0;
             if (!strata::core::tuned_card(pd)) {
                 strata::core::tuned_model_flag() = false;   // another card runs the released code throughout
-                std::fprintf(stderr, "strata: streaming kernels stay off on GPU %d: it is not an RTX 3090 (STRATA_TUNED_CARD=1 tries them on another RTX 30 card)\n", pd);
+                std::fprintf(stderr, "strata: streaming kernels stay off on GPU %d: it is not an RTX 3090 or 3090 Ti (STRATA_TUNED_CARD=1 tries them on another RTX 30 card)\n", pd);
             } else if (std::getenv("STRATA_QSA_SPLIT_ATTN") == nullptr) {
 #if defined(_WIN32)
                 _putenv_s("STRATA_QSA_SPLIT_ATTN", "1");   // RTX 3090, Qwen4-35B-A3B, windows of 8: 10.50 -> 10.32 ms a round
