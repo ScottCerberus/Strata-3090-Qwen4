@@ -222,6 +222,7 @@ a.st-header__brand:hover { color: var(--st-accent-text); text-decoration: none; 
    it and the theme button in the viewport. */
 @media (max-width: 955px) {
   .st-header { padding: 0 var(--st-s-3); gap: var(--st-s-2); }
+  .brand-model { display: none; }   /* Strata-3090 on narrow windows */
   .st-header__brand, #theme-btn, #pill, #unload-btn { flex: none; }
   .st-header .st-tabs { margin-left: 0; flex: 1 1 auto; min-width: 9rem; overflow-x: auto; }
   .st-tab { padding: 0 10px; }
