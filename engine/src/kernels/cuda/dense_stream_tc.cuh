@@ -110,7 +110,7 @@ __global__ void __launch_bounds__(W * 32) dense_stream_tc_kernel(const uint8_t* 
         const uint8_t* const wb = second ? weights2 : weights;
         const int t1 = second ? tile - tiles1 : tile, nr = second ? n_out2 : n_out;
         for (int i = lane; i < 16 * F::segs; i += 32) {
-            const int row = i & 15, seg = i >> 4, r = t1 * 16 + row;
+            const int row = i / F::segs, seg = i - row * F::segs, r = t1 * 16 + row;   // neighbours share cache lines
             const bool ok = r < nr;
             const uint8_t* src = wb + (ok ? (size_t) r * RB + off + (size_t) seg * 16u : 0);
             const unsigned dst = (unsigned) __cvta_generic_to_shared(&sw[warp][slot][row][seg * 16]);
