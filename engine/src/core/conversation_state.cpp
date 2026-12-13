@@ -589,7 +589,8 @@ bool conversation_snapshot_save(SavedConversation& image, const ConversationView
                                 const QsaState* draft, std::string& error,
                                 ConversationKvReuse reuse, size_t* reused_bytes,
                                 std::vector<ConversationCheckpoint>* storage,
-                                std::vector<ConversationCheckpoint>* moved) {
+                                std::vector<ConversationCheckpoint>* moved,
+                                ConversationCheckpoint* live_ready) {
     static const bool ptr = std::getenv("STRATA_PARK_TRACE") != nullptr;
     auto now = [] { return std::chrono::steady_clock::now(); };
     auto ms = [](std::chrono::steady_clock::time_point a, std::chrono::steady_clock::time_point b) {
@@ -609,6 +610,8 @@ bool conversation_snapshot_save(SavedConversation& image, const ConversationView
         storage->pop_back();
         captured.live.stage_parts.clear();
     }
+    const bool ready = live_ready != nullptr && live_ready->ids == view.ids && live_ready->imgs.empty() && view.images.empty() && !live_ready->gdn.empty();
+    if (ready) { conversation_checkpoint_join(live_ready->gdn.data()); std::swap(captured.live, *live_ready); }
     captured.live.ids = view.ids; captured.live.imgs = view.images;
     const auto p1 = now();
     const long cf0 = ptr ? conversation_trace::thread_minflt() : 0;
@@ -637,7 +640,7 @@ bool conversation_snapshot_save(SavedConversation& image, const ConversationView
     // their replacement would join the copy just launched
     for (auto& k : captured.kv) k.pending.reset();
     bool live_staged = false;
-    const bool live_saved = checkpoint_save(captured.live, ss, g, error, live_staged);
+    const bool live_saved = ready ? conversation_checkpoint_validate(captured.live, ss, g, error) : checkpoint_save(captured.live, ss, g, error, live_staged);
     // STRATA_CKPT_ASYNC: the running state lands in live.gdn after the save returns; the image waits for that copy
     // before the vector is freed (an eviction within the copy's ~70 ms), as `pending` does for the K/V.  The join is
     // selective: a no-op once the copy has landed or another checkpoint's is in flight.
@@ -938,7 +941,8 @@ ConversationSwap conversation_snapshot_swap(ConversationSwapPlan& plan, SavedCon
 }
 
 ConversationRestore conversation_snapshot_restore(const SavedConversation& image, SessionState& ss,
-                                                   const ModelGeometry& g, const QsaState* draft, std::string& error) {
+                                                   const ModelGeometry& g, const QsaState* draft, std::string& error,
+                                                   bool checkpoint_follows) {
     conversation_checkpoint_join(image.live.gdn.data());
     for (const auto& c : image.checkpoints) conversation_checkpoint_join(c.gdn.data());
     conversation_park_join_for(image);   // (STRATA_PARK_VRAM_MIB: no wait when the K/V comes from its slot)
@@ -949,7 +953,7 @@ ConversationRestore conversation_snapshot_restore(const SavedConversation& image
         if (!conversation_kv_restore(image.kv[j], owned(ss, j), g, upto, true, error))
             return ConversationRestore::transfer_failed;
     if ((draft && !conversation_kv_restore(image.kv.back(), *draft, g, upto, false, error)) ||
-        !conversation_checkpoint_restore(image.live, ss, g, error)) return ConversationRestore::transfer_failed;
+        (!checkpoint_follows && !conversation_checkpoint_restore(image.live, ss, g, error))) return ConversationRestore::transfer_failed;
     return ConversationRestore::restored;
 }
 

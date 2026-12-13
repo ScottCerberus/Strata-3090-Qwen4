@@ -15476,6 +15476,13 @@ int main(int argc, char** argv) {
             });
         };
         pool_topup();   // the first request's checkpoints find the pool full
+        // STRATA_IDLE_PARK=1: the running state (about 120 MB, the larger part of a short conversation's park) is copied out while the engine waits
+        // for the next request, so the request that switches conversations finds it ready.  Nothing is stored in the cache here: the copy is used by
+        // the next park of exactly these tokens, else overwritten by the next one.
+        ConvCheckpoint idle_live;
+        bool idle_live_ok = false;
+        static const bool idle_park = [] { const char* v = std::getenv("STRATA_IDLE_PARK"); return v != nullptr && v[0] == '1'; }();
+        static const int idle_park_ms = [] { const char* v = std::getenv("STRATA_IDLE_PARK_MS"); return v != nullptr ? std::max(0, std::atoi(v)) : 30; }();
         auto park_source = [&](const ParkSource& src, size_t held) -> bool {
             // #2049: parking copies the outgoing conversation's running checkpoints and K/V into host memory, which
             // is a silent stretch of the "request" stage; when the OS has paged that memory out it takes minutes.
@@ -15712,7 +15719,9 @@ int main(int argc, char** argv) {
                 }
                 const bool saved = strata::core::conversation_snapshot_save(image, view, src.session, g, draft0, err,
                         std::move(reuse), &reused_bytes, storage.empty() ? nullptr : &storage,
-                        moved.empty() ? nullptr : &moved);
+                        moved.empty() ? nullptr : &moved,
+                        idle_live_ok && src.with_reuse && n_st == 0 ? &idle_live : nullptr);
+                if (idle_live_ok && src.with_reuse) { idle_live_ok = false; idle_live.ids.clear(); }
                 for (ConvCheckpoint& c : storage) ckpt_pool.give(std::move(c));
                 if (!saved) return false;
                 pool_topup();   // what the park took (and what moved out) is allocated again, in the background
@@ -20296,8 +20305,26 @@ int main(int argc, char** argv) {
                         std::fflush(stderr);
                     }
                 }
-            } else if (!next_line(line)) {
-                break;
+            } else {
+                if (idle_park && !idle_live_ok && conversations.enabled() && live_ok && !live.empty() && live_imgs.empty() && stages.empty() && o.batch == 0 &&
+                    conversations.wants((int64_t) live.size())) {
+                    bool idle = false;
+                    {
+                        std::unique_lock<std::mutex> lk(in_mu);
+                        idle = !in_cv.wait_for(lk, std::chrono::milliseconds(idle_park_ms), [&] { return !in_lines.empty() || in_eof; });
+                    }
+                    std::string why;
+                    if (idle && cudaDeviceSynchronize() == cudaSuccess) {
+                        const auto ip0 = Clock::now();
+                        idle_live.ids.assign(live.begin(), live.end());
+                        idle_live.imgs.clear();
+                        idle_live_ok = strata::core::conversation_checkpoint_save(idle_live, ss, g, why);
+                        tr(idle_live_ok ? "running state copied while idle (tokens, us)" : "idle copy failed", (long long) live.size(),
+                           (long long) std::chrono::duration<double, std::micro>(Clock::now() - ip0).count());
+                    }
+                }
+                if (!next_line(line)) break;
+                if (line.rfind("GEN", 0) != 0) idle_live_ok = false;   // (a command may change the session: copied again at the next wait)
             }
             // --batch: BSTOP <slot> ends that slot at its next batch window; BGEN <slot> <max_new> ... reads the
             // request's prompt and first token as a GEN 1, then continues it in that slot
@@ -21980,8 +22007,15 @@ int main(int argc, char** argv) {
             }
             if (incoming) {
                 const auto t0 = swapped_parked ? swap_t0 : Clock::now();
+                tr("outgoing parked");
+                // resuming at a checkpoint (not at the conversation's end): the mount below writes the running state, so the image's is not
+                // copied first (STRATA_RESTORE_ONCE=0: both, as before)
+                static const bool restore_once = [] { const char* v = std::getenv("STRATA_RESTORE_ONCE"); return v == nullptr || v[0] != '0'; }();
+                const bool mount_follows = restore_once && stages.empty() && !taken.live && taken.tokens > 0 && want_cvec == incoming->cvec &&
+                    std::any_of(incoming->checkpoints.begin(), incoming->checkpoints.end(),
+                                [&](const ConvCheckpoint& c) { return (int64_t) c.ids.size() == taken.tokens; });
                 if (!swapped_parked && strata::core::conversation_snapshot_restore(*incoming, ss, g,
-                        use_mtp && (stages.empty() || mtp_first) ? &mtp.kv_state() : nullptr, err) !=
+                        use_mtp && (stages.empty() || mtp_first) ? &mtp.kv_state() : nullptr, err, mount_follows) !=
                     strata::core::ConversationRestore::restored) {
                     // Already prevalidated above: a failure here is fatal, never
                     // permission to decode from a partially restored session.
@@ -22069,6 +22103,7 @@ int main(int argc, char** argv) {
             else
                 checks.erase(std::remove_if(checks.begin(), checks.end(), off_path), checks.end());
             live_ok = false;   // until this request has finished, the session is in between
+            idle_live_ok = false;
             // the elastic K/V: the outgoing session is parked and this request rewrites every cell from `resume` on,
             // so cells past this prompt's are no longer anyone's - far more than it needs go back to the cache
             if (kvg.on) {
@@ -22081,6 +22116,7 @@ int main(int argc, char** argv) {
                     return 1;
                 }
             }
+            tr("restored and trimmed");
             int64_t reread_to = -1;   // STRATA_CKPT_REREAD only: read [0, reread_to) again instead of restoring
             if (resume == 0) {
                 strata::core::session_zero(ss, g, nullptr, main_cs);
@@ -22225,6 +22261,7 @@ int main(int argc, char** argv) {
                 part_at.clear();
                 std::fill(part_next.begin(), part_next.end(), pp_next_check);
             }
+            tr("drafter ready");
             std::printf("RESUME %lld\n", (long long) resume);   // before reading: this many prompt tokens are reused
             strata::core::progress_at("reading the prompt, from token", read_from);
             std::fflush(stdout);
@@ -22449,7 +22486,10 @@ int main(int argc, char** argv) {
                 for (int64_t q = a; q < b;) {
                     if (stop_req.load()) { e = "cancelled"; return false; }
                     pp_exact = false;   // until this window and the drafter's rows are in
-                    int T = (int) std::min<int64_t>(S, b - q);
+                    // STRATA_READ_NARROW=1: the prompt is read in windows of up to 8 rows also where --lookup-max-t allows wider ones (on an RTX
+                    // 3090 a wide window reads no faster: follow-ups waited 5 ms longer)
+                    static const int read_cap = [] { const char* v = std::getenv("STRATA_READ_NARROW"); return v != nullptr && v[0] == '1' ? (int) strata::kernels::kVerifyNarrowT : 1 << 20; }();
+                    int T = (int) std::min<int64_t>(std::min(S, read_cap), b - q);
                     // --lookup-max-t: the prompt's windows take the allowed sizes too (each size is a graph of its own);
                     // one whose graph finds no VRAM is dropped as in decode
                     if (o.lookup_max_t > 0) {
@@ -23702,10 +23742,15 @@ int main(int argc, char** argv) {
             // and the serial loop with nothing else reading its windows
             int64_t merge_at = -1;
             auto merge_from = [&](int64_t a0, int64_t to) -> int64_t {
-                if (!admit_merge_first_env() || admit_slot < 0 || max_new != 1 || batch_mtp || pipe) return -1;
+                // STRATA_MERGE_FIRST=1: the same for an ordinary request on one GPU with DFlash2 alone (or no drafter): the decode loop grows the
+                // elastic K/V before every window, this one included, and drafts from all of its rows
+                static const bool solo_env = [] { const char* v = std::getenv("STRATA_MERGE_FIRST"); return v != nullptr && v[0] == '1'; }();
+                const bool solo = solo_env && admit_slot < 0 && o.batch == 0 && stages.empty() && !multi_gpu && !use_mtp;
+                if (!solo && (!admit_merge_first_env() || admit_slot < 0 || max_new != 1)) return -1;
+                if (batch_mtp || pipe) return -1;
                 if (hist_n > 0 && !pen_prompt) return -1;   // #4590: the merged window's prompt rows would join the reply-only penalty window
                 if (to != n - 1 || to == turn_at || to == root_at || to == message_at || to == pin_at) return -1;
-                if (!req_imgs.empty() || kvg.on || peer.valid() || remote_caches || remote_opt || fs_swap) return -1;
+                if (!req_imgs.empty() || (kvg.on && !solo) || peer.valid() || remote_caches || remote_opt || fs_swap) return -1;
                 if (std::getenv("STRATA_LOGPOS") != nullptr) return -1;
                 if (host_res.empty() || !pending.empty() ||
                     std::any_of(host_res.begin(), host_res.end(), [](int32_t r) { return r < 0; }))
@@ -23715,6 +23760,7 @@ int main(int argc, char** argv) {
                     if (!stage_verifier(k).ar_live()) return -1;
                     mt = std::min(mt, stage_verifier(k).max_t());
                 }
+                if (solo) mt = std::min({mt, S, (int) strata::kernels::kVerifyNarrowT});
                 if (mt < 2) return -1;
                 return std::max(a0, n - mt);
             };
@@ -23847,6 +23893,7 @@ int main(int argc, char** argv) {
             auto source_policy = policy;
             strata::core::MtpDrafter::DraftResult generation;
             strata::core::gated::Packet proposal; // immutable through the synchronous verifier call
+            tr("lookup and policy set");
             bool first_window = true;
             int64_t produced_n = 0, sfx_windows = 0, sfx_drafts = 0, sfx_ok = 0;
             // STRATA_FOLLOW=<file> (token forcing, measurement only, off by default; tools/force_check.py): one line per request in the order the
@@ -23945,6 +23992,7 @@ int main(int argc, char** argv) {
             // GEN hold=N:ID: on until ID is emitted; meanwhile the request's cap is min(max_new, N)
             bool hold_on = req_hold_n > 0 && req_hold_id >= 0;
             auto cap_now = [&]() -> int64_t { return hold_on ? std::min<int64_t>(max_new, req_hold_n) : (int64_t) max_new; };
+            tr("decode setup");
             const Clock::time_point d0 = Clock::now();
             // STRATA_DECODE_TIMING=1: where a request's decode time goes (one line per request)
             static const bool dec_timing = std::getenv("STRATA_DECODE_TIMING") != nullptr;
@@ -25024,6 +25072,7 @@ int main(int argc, char** argv) {
                 // #463: the previous adapt round's copies land first - with a non-blocking query, whether a swapped-in
                 // expert ran on the GPU or the CPU (they round differently) depended on the copy's timing
                 // (STRATA_ADAPT_NOWAIT=1: 0.1.37's non-blocking query, the A/B)
+                if (first_window) tr("loop entered, window chosen");
                 const Clock::time_point taw0 = Clock::now();
                 const bool asw_skip = first_window || merged;   // the session's tier choice counts steady decode windows only
                 double asw_wait_ms = 0;
@@ -25343,6 +25392,7 @@ int main(int argc, char** argv) {
                     draft_accepted += a;
                     if (from_sfx && sfx_on) sfx.observe(std::max(0, T - 1 - sfx_pad), a);
                 }
+                if (first_window) tr("first window done", T);
                 const bool initial_round = first_window;   // a single-row window: no proposal to learn from
                 first_window = false;
                 bool eos = false;

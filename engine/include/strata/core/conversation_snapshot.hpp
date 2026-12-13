@@ -231,11 +231,15 @@ bool conversation_snapshot_save(SavedConversation& image, const ConversationView
                                 const ModelGeometry& g, const QsaState* draft, std::string& error,
                                 ConversationKvReuse reuse = {}, size_t* reused_bytes = nullptr,
                                 std::vector<ConversationCheckpoint>* storage = nullptr,
-                                std::vector<ConversationCheckpoint>* moved = nullptr);
+                                std::vector<ConversationCheckpoint>* moved = nullptr,
+                                ConversationCheckpoint* live_ready = nullptr);   // the running state of exactly view.ids, saved earlier: moved into the image
 bool conversation_snapshot_validate(const SavedConversation& image, const SessionState& session,
                                     const ModelGeometry& g, const QsaState* draft, std::string& error);
+/// `checkpoint_follows`: the caller mounts one of the image's checkpoints next, which overwrites the whole running state, so the image's own
+/// (about 120 MB for Qwen4-35B-A3B) is validated but not copied.
 ConversationRestore conversation_snapshot_restore(const SavedConversation& image, SessionState& session,
-                                                   const ModelGeometry& g, const QsaState* draft, std::string& error);
+                                                   const ModelGeometry& g, const QsaState* draft, std::string& error,
+                                                   bool checkpoint_follows = false);
 ConversationRestore conversation_snapshot_restore_prefix(const SavedConversation& image, int64_t upto,
                                                           SessionState& session, const ModelGeometry& g,
                                                           const QsaState* draft, std::string& error);

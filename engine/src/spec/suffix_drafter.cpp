@@ -772,8 +772,13 @@ void SuffixDrafter::observe(int proposed, int accepted) {
 
 void SuffixDrafter::reset() {
     hist_.clear();
-    std::fill(table_.begin(), table_.end(), Slot{});
-    std::fill(table6_.begin(), table6_.end(), Slot{});
+    auto clear = [](std::vector<Slot>& tab, std::vector<uint32_t>& used) {
+        if (used.size() > tab.size() / 16) std::fill(tab.begin(), tab.end(), Slot{});   // many: one pass in order is faster than scattered writes
+        else for (const uint32_t i : used) tab[i] = Slot{};
+        used.clear();
+    };
+    clear(table_, used_);
+    clear(table6_, used6_);
     last_match_ = 0;
     last_source_ = 0;
     last_hit_end_ = 0;
@@ -802,6 +807,7 @@ SuffixDrafter::Slot* SuffixDrafter::find_slot(std::vector<Slot>& tab, uint64_t k
         if (s.key == 0) {
             if (!insert) return nullptr;
             s.key = key;
+            (&tab == &table_ ? used_ : used6_).push_back((uint32_t) i);
             return &s;
         }
     }

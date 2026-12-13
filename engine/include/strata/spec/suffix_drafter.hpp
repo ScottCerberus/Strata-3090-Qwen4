@@ -120,6 +120,7 @@ private:
     std::vector<int32_t> hist_;
     std::vector<Slot> table_;         // 3-gram index
     std::vector<Slot> table6_;        // 6-gram index (unique matches in long code files!)
+    std::vector<uint32_t> used_, used6_;   // the slots taken since the last reset: reset() clears these instead of both tables (about 400 MB at a 1M context)
     size_t mask_ = 0;
     int last_match_ = 0;
     int last_source_ = 0;
