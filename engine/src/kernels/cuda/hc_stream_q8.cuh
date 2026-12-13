@@ -319,22 +319,13 @@ __global__ void __launch_bounds__(THREADS) gr_up_hcs_kernel(GrMulti m) {
     if (m.a[0].q8_mixed != nullptr) gr_q8_tail_n<32 / UC>(m, d0);
 }
 
-// STRATA_HC_STREAM=0|1: off / on; unset: on where it was measured (sm_86), off elsewhere.  g_hcs_count is one set of counters a
+// STRATA_HC_STREAM=0|1: off / on; unset: on where it was measured (RTX 3090), off elsewhere.  g_hcs_count is one set of counters a
 // device, so two such reads must not run at the same time on one card (the verifier's reads are on one stream).
 static bool hc_stream_on() {
     static const int env = [] { const char* e = std::getenv("STRATA_HC_STREAM"); return e && e[0] ? (std::atoi(e) != 0 ? 1 : 0) : -1; }();
     if (env >= 0) return env == 1;
     if (!strata::core::tuned_model_flag()) return false;   // strata/core/tuned_model.hpp
-    static int sm[64] = {};
-    int dev = 0;
-    if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;
-    if (sm[dev] == 0) {
-        int mj = 0, mn = 0;
-        cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, dev);
-        cudaDeviceGetAttribute(&mn, cudaDevAttrComputeCapabilityMinor, dev);
-        sm[dev] = mj * 10 + mn;
-    }
-    return sm[dev] == 86;
+    return strata::core::tuned_card();
 }
 template <int T>
 static bool launch_hc_stream(const GrMulti& m, float* part, cudaStream_t st, unsigned long long* stamp_buf, int stamp_i0) {

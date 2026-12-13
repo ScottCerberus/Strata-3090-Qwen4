@@ -3,6 +3,9 @@
 // The per-token arithmetic of every kernel here is transcribed from its single-token original (fused_gdn.cu,
 // elementwise.cu) with the same operation order, so a verify window reproduces plain decode bit for bit.
 #include "strata/core/tuned_model.hpp"
+#if !defined(__HIPCC__)
+#include "strata/core/tuned_card.hpp"
+#endif
 #include "strata/kernels/verify_kernels.hpp"
 #include "strata/kernels/gdn_pairing.hpp"
 #include "strata/core/bw_dense_defaults.hpp"
@@ -2046,12 +2049,8 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 }
                 (void) cudaGetLastError();
             }
-            if (strata::core::tuned_model_flag()) {   // compute capability 8.6: the same bits, 1 - 8 tokens 5.1 .. 15.4 us -> 5.1 .. 10.7 us a layer on an RTX 3090
-                int dev = 0, maj = 0, mnr = 0;
-                if (cudaGetDevice(&dev) == cudaSuccess && cudaDeviceGetAttribute(&maj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
-                    cudaDeviceGetAttribute(&mnr, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess && maj == 8 && mnr == 6) return 2;
-                (void) cudaGetLastError();
-            }
+            // the same bits, 1 - 8 tokens 5.1 .. 15.4 us -> 5.1 .. 10.7 us a layer on an RTX 3090
+            if (strata::core::tuned_model_flag() && strata::core::tuned_card()) return 2;
             return 0;
         }();
         // Clamp default BV8 (bv8_min_t < 16) to T <= 15: T=4 (-15.2%) & T=8 (-32.6%) saturate all 170 SMs

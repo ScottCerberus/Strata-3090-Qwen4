@@ -2,7 +2,7 @@
 //   1. quantize x + gate + up + SwiGLU + quantize h: 32 rows of h and a quarter of the input a block; the last block of a row group finishes it
 //   2. down: 32 output rows a block, the whole rows staged at once
 // instead of quantize, the gate / up pair, SwiGLU + quantize and down.  Same per-row order of operations as sh_mma_q8_256's callers.
-// Included by shared_expert.cu inside namespace sh_w64_tc.  STRATA_SH_STREAM_TC=0 / 1; unset = on for compute capability 8.6 (measured on an RTX 3090).
+// Included by shared_expert.cu inside namespace sh_w64_tc.  STRATA_SH_STREAM_TC=0 / 1; unset = on for the RTX 3090 and a listed model.
 
 struct ShSlot {
     alignas(16) uint8_t w[64 * kRowChunkB];
@@ -163,11 +163,10 @@ static bool stream_launch(int T, const float* x, const NativeSharedWeights& nw, 
     auto al = [](const void* p) { return (reinterpret_cast<uintptr_t>(p) & 15u) == 0; };
     const char* e = std::getenv("STRATA_SH_STREAM_TC");
     if (!strata::core::tuned_switch("STRATA_SH_STREAM_TC")) return false;
-    int dev = 0, mj = 0, mn = 0;
+    int dev = 0, mj = 0;
     if (cudaGetDevice(&dev) != cudaSuccess) return false;
     cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, dev);
-    cudaDeviceGetAttribute(&mn, cudaDevAttrComputeCapabilityMinor, dev);
-    if (mj < 8 || !((e != nullptr && e[0] == '1') || (mj == 8 && mn == 6))) return false;
+    if (mj < 8 || !((e != nullptr && e[0] == '1') || strata::core::tuned_card(dev))) return false;
     if (T < 1 || T > kBN || nw.gate_type != 8 || nw.up_type != 8 || nw.down_type != 8 || n_embd != 2048 || n_ff != 512 || x == nullptr ||
         !al(x) || !al(out) || !al(nw.gate_data) || !al(nw.up_data) || !al(nw.down_data)) return false;
     auto* hq = static_cast<ShQ81Block*>(nw.q8_1);

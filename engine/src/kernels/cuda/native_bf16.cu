@@ -1,4 +1,7 @@
 #include "strata/core/tuned_model.hpp"
+#if !defined(__HIPCC__)
+#include "strata/core/tuned_card.hpp"
+#endif
 #include "strata/core/bw_dense_defaults.hpp"
 #include "strata/core/q4_opt.hpp"
 #include "strata/kernels/bf16_gemv.hpp"

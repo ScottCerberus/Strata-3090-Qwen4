@@ -100,10 +100,7 @@ static bool on() {
     int dev = 0;
     if (cudaGetDevice(&dev) != cudaSuccess || dev < 0 || dev >= 64) return false;
     if (!per_dev[dev]) {
-        int mj = 0, mn = 0;
-        cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, dev);
-        cudaDeviceGetAttribute(&mn, cudaDevAttrComputeCapabilityMinor, dev);
-        per_dev[dev] = (env >= 0 ? env == 1 : (strata::core::tuned_model_flag() && mj == 8 && mn == 6)) ? 2 : 1;
+        per_dev[dev] = (env >= 0 ? env == 1 : (strata::core::tuned_model_flag() && strata::core::tuned_card(dev))) ? 2 : 1;
     }
     return per_dev[dev] == 2;
 }

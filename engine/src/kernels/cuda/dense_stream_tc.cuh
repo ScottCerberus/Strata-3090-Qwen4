@@ -310,10 +310,10 @@ __global__ void __launch_bounds__(128) dense_stream_wide_kernel(const uint8_t* _
 static bool dense_stream_tc_launch(int type, const uint8_t* w, const Q81Block* xq, float* y, int n_in, int n_out, int T, cudaStream_t s) {
 #if !defined(__HIPCC__)
     auto env = [](const char* n, int d) { const char* e = std::getenv(n); return e != nullptr && e[0] != '\0' ? std::atoi(e) : d; };
-    static const bool on = strata::core::tuned_switch("STRATA_DENSE_STREAM");
+    static const bool on = strata::core::tuned_switch("STRATA_DENSE_STREAM"), by_hand = env("STRATA_DENSE_STREAM", 0) != 0;
     static const int ew = env("STRATA_DENSE_STREAM_W", 0), ep = env("STRATA_DENSE_STREAM_P", 0);
     const bool q4 = type == kTypeQ4_K || type == kTypeIQ4_XS;
-    if (!on || T > 8 || (n_in != 2048 && n_in != 4096) || (type != kTypeQ5_K && type != kTypeQ6_K && !q4) || ((uintptr_t) w & 15u) != 0 || current_cc() < 80) return false;
+    if (!on || T > 8 || (n_in != 2048 && n_in != 4096) || (type != kTypeQ5_K && type != kTypeQ6_K && !q4) || ((uintptr_t) w & 15u) != 0 || !(by_hand ? current_cc() >= 80 : strata::core::tuned_card())) return false;
     if (n_in == 4096) {
         const unsigned gw = (unsigned) ((n_out + 15) / 16);
         if (type == kTypeQ5_K)      dense_stream_wide_kernel<kTypeQ5_K, 3><<<gw, 128, 0, s>>>(w, xq, y, n_out, T);
@@ -351,7 +351,7 @@ static bool dense_stream_tc_launch2(int type, const uint8_t* w, float* y, int n_
 #if !defined(__HIPCC__)
     auto env = [](const char* n, int d) { const char* e = std::getenv(n); return e != nullptr && e[0] != '\0' ? std::atoi(e) : d; };
     static const bool on = strata::core::tuned_switch("STRATA_DENSE_STREAM") && env("STRATA_DENSE_STREAM_PAIR", 1) != 0;
-    if (!on || T < 2 || T > 8 || n_in != 2048 || (type != kTypeQ5_K && type != kTypeQ4_K && type != kTypeIQ4_XS) || (((uintptr_t) w | (uintptr_t) w2) & 15u) != 0 || current_cc() != 86 || n_out % 16 || n_out2 % 16) return false;
+    if (!on || T < 2 || T > 8 || n_in != 2048 || (type != kTypeQ5_K && type != kTypeQ4_K && type != kTypeIQ4_XS) || (((uintptr_t) w | (uintptr_t) w2) & 15u) != 0 || !strata::core::tuned_card() || n_out % 16 || n_out2 % 16) return false;
     const int tiles = (n_out + n_out2) / 16;
     const unsigned grid = (unsigned) std::min((tiles + 3) / 4, env("STRATA_DENSE_STREAM_PAIR_GRID", 82));   // one block an SM: two share its L1 and lose a quarter
     if (type == kTypeQ5_K)      dense_stream_tc_kernel<kTypeQ5_K, 4><<<grid, 128, 0, s>>>(w, xq, y, n_out, T, w2, y2, n_out2);

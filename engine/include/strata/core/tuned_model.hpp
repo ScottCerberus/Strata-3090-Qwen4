@@ -1,4 +1,4 @@
-// strata/core/tuned_model.hpp - the RTX 3090 streaming kernels are on only for the model files they were checked with.
+// strata/core/tuned_model.hpp - the RTX 3090 streaming kernels are on only for the model files they were checked with (and only on that card: tuned_card.hpp).
 //
 // dense_stream_tc, bf16_split, hc_stream_q8, shared_stream_tc, expert_down_stream, the 8-value GDN step on sm_86 and the split attention default were measured,
 // and their answers scored, with the files listed below.  Any other model runs the code it ran before, until it is tested and added here.

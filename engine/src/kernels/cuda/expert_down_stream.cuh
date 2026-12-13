@@ -318,12 +318,10 @@ __global__ void __launch_bounds__(kGuT) gu_stream_iq3s_kernel(const unsigned lon
 inline bool on_this_card(int env) {
     if (env == 0) return false;
     if (env > 0) return true;
-    int dev = 0, mj = 0, mi = 0;
-    return cudaGetDevice(&dev) == cudaSuccess && cudaDeviceGetAttribute(&mj, cudaDevAttrComputeCapabilityMajor, dev) == cudaSuccess &&
-           cudaDeviceGetAttribute(&mi, cudaDevAttrComputeCapabilityMinor, dev) == cudaSuccess && mj * 10 + mi == 86;
+    return strata::core::tuned_card();
 }
 
-// STRATA_GU_STREAM=0|1; unset: on for compute capability 8.6 and a listed model.  `cap_entries` / 8 experts a token is the window.
+// STRATA_GU_STREAM=0|1; unset: on for the RTX 3090 and a listed model.  `cap_entries` / 8 experts a token is the window.
 bool launch_gu(const NativeExpertLayout& L, int64_t cap_groups, int64_t cap_entries, cudaStream_t s, const unsigned long long* grp_ptr, const int32_t* grp_start,
                const int32_t* n_groups, const int32_t* ent_tok, const block_q8_1* X, block_q8_1* hq) {
     auto num = [](const char* n, int d) { const char* v = std::getenv(n); return v == nullptr || v[0] == '\0' ? d : std::atoi(v); };
@@ -335,7 +333,7 @@ bool launch_gu(const NativeExpertLayout& L, int64_t cap_groups, int64_t cap_entr
     return true;
 }
 
-// STRATA_DOWN_STREAM=0|1; unset: on for compute capability 8.6
+// STRATA_DOWN_STREAM=0|1; unset: on for the RTX 3090 and a listed model
 bool launch(const NativeExpertLayout& L, int64_t cap_groups, int64_t cap_entries, cudaStream_t s, const unsigned long long* grp_ptr, const int32_t* grp_start,
             const int32_t* n_groups, const int32_t* ent_dst, const block_q8_1* hq, float* out) {
     static const int env = [] { const char* v = std::getenv("STRATA_DOWN_STREAM"); return v == nullptr || v[0] == '\0' ? -1 : std::atoi(v); }();
