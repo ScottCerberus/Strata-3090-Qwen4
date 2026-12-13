@@ -4719,19 +4719,16 @@ int main(int argc, char** argv) {
     if (!o.native_preset.empty()) {   // the RTX 3090 streaming kernels: only for the models they were checked with (strata/core/tuned_model.hpp), on that card (tuned_card.hpp)
         std::string first = o.native_preset;
         try { first = strata::gguf_split_paths(o.native_preset).front(); } catch (const std::exception&) {}   // the load below reports it
-        if (strata::core::tuned_model_detect(first)) {
-            const char* pv = std::getenv("STRATA_PRIMARY_DEVICE");
-            const int pd = pv != nullptr ? std::atoi(pv) : 0;
-            if (!strata::core::tuned_card(pd)) {
-                strata::core::tuned_model_flag() = false;   // another card runs the released code throughout
-                std::fprintf(stderr, "strata: streaming kernels stay off on GPU %d: it is not an RTX 3090 or 3090 Ti (STRATA_TUNED_CARD=1 tries them on another RTX 30 card)\n", pd);
-            } else if (std::getenv("STRATA_QSA_SPLIT_ATTN") == nullptr) {
+        const char* pv = std::getenv("STRATA_PRIMARY_DEVICE");
+        const int pd = pv != nullptr ? std::atoi(pv) : 0;
+        if (!strata::core::tuned_card(pd)) {   // another card runs the released code throughout: the model flag stays at its default, off
+            std::fprintf(stderr, "strata: streaming kernels off: GPU %d is not an RTX 3090 or 3090 Ti (STRATA_TUNED_CARD=1 tries them on another RTX 30 card)\n", pd);
+        } else if (strata::core::tuned_model_detect(first) && std::getenv("STRATA_QSA_SPLIT_ATTN") == nullptr) {
 #if defined(_WIN32)
-                _putenv_s("STRATA_QSA_SPLIT_ATTN", "1");   // RTX 3090, Qwen4-35B-A3B, windows of 8: 10.50 -> 10.32 ms a round
+            _putenv_s("STRATA_QSA_SPLIT_ATTN", "1");   // RTX 3090, Qwen4-35B-A3B, windows of 8: 10.50 -> 10.32 ms a round
 #else
-                setenv("STRATA_QSA_SPLIT_ATTN", "1", 0);
+            setenv("STRATA_QSA_SPLIT_ATTN", "1", 0);
 #endif
-            }
         }
     }
 #endif
