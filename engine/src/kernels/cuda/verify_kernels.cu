@@ -1979,6 +1979,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 const int m = std::atoi(v);
                 return (m == 1 || m == 2 || m == 4 || m == 8) ? m : 1;
             }
+#if STRATA_VERIFY_MAX_T >= 16   // a wide build only, as released
             if (!strata::qwen_defaults_026() && strata::sm120_series() && fa.binaryVersion >= 90) {
                 int dev = 0, maj = 0, mnr = 0;
                 if (cudaGetDevice(&dev) == cudaSuccess &&
@@ -1989,6 +1990,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 }
                 (void) cudaGetLastError();
             }
+#endif
             return 0;
         }();
         const int pipe_min_t = (w64_pipe_mode == 8) ? 2 : 16;
@@ -2039,6 +2041,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 const int n = std::atoi(v);
                 return n > 1 ? n : 2;
             }
+#if STRATA_VERIFY_MAX_T >= 16   // a wide build only, as released
             if (!strata::qwen_defaults_026() && strata::sm120_series() && fa.binaryVersion >= 90) {
                 int dev = 0, maj = 0, mnr = 0;
                 if (cudaGetDevice(&dev) == cudaSuccess &&
@@ -2049,6 +2052,7 @@ void gdn_step_norm_multi(float* state, const float* h, int conv_channels, const 
                 }
                 (void) cudaGetLastError();
             }
+#endif
             // the same bits, 1 - 8 tokens 5.1 .. 15.4 us -> 5.1 .. 10.7 us a layer on an RTX 3090
             if (strata::core::tuned_model_flag() && strata::core::tuned_card()) return 2;
             return 0;

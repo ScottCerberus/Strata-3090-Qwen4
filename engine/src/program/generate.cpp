@@ -4723,6 +4723,7 @@ int main(int argc, char** argv) {
             const char* pv = std::getenv("STRATA_PRIMARY_DEVICE");
             const int pd = pv != nullptr ? std::atoi(pv) : 0;
             if (!strata::core::tuned_card(pd)) {
+                strata::core::tuned_model_flag() = false;   // another card runs the released code throughout
                 std::fprintf(stderr, "strata: streaming kernels stay off on GPU %d: it is not an RTX 3090 (STRATA_TUNED_CARD=1 tries them on another RTX 30 card)\n", pd);
             } else if (std::getenv("STRATA_QSA_SPLIT_ATTN") == nullptr) {
 #if defined(_WIN32)
@@ -22012,8 +22013,8 @@ int main(int argc, char** argv) {
                 const auto t0 = swapped_parked ? swap_t0 : Clock::now();
                 tr("outgoing parked");
                 // resuming at a checkpoint (not at the conversation's end): the mount below writes the running state, so the image's is not
-                // copied first (STRATA_RESTORE_ONCE=0: both, as before)
-                static const bool restore_once = [] { const char* v = std::getenv("STRATA_RESTORE_ONCE"); return v == nullptr || v[0] != '0'; }();
+                // copied first.  Default: on where the streaming kernels are (listed model, RTX 3090), else both, as released; STRATA_RESTORE_ONCE=0|1 sets it
+                static const bool restore_once = [] { const char* v = std::getenv("STRATA_RESTORE_ONCE"); return v != nullptr && v[0] != '\0' ? v[0] != '0' : strata::core::tuned_model_flag(); }();
                 const bool mount_follows = restore_once && stages.empty() && !taken.live && taken.tokens > 0 && want_cvec == incoming->cvec &&
                     std::any_of(incoming->checkpoints.begin(), incoming->checkpoints.end(),
                                 [&](const ConvCheckpoint& c) { return (int64_t) c.ids.size() == taken.tokens; });

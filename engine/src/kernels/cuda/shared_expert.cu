@@ -690,7 +690,7 @@ static bool launch(int n_tok, const float* x_f32, const NativeSharedWeights& nw,
 #endif
 
 bool shared_expert_w64_tc_enabled() {
-#if !defined(__HIPCC__)
+#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
     return sh_w64_tc::enabled();
 #else
     return false;
@@ -730,7 +730,7 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
         x_q8_1 = nw.q8_1;
     }
     static const bool batch = [] { const char* v = std::getenv("STRATA_DEC_BATCH"); return v == nullptr || std::atoi(v) != 0; }();
-#if !defined(__HIPCC__)
+#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
     bool w64_tc_gate_done = false;
     const bool want_w64_gate = !gate_deferred && native_bf16 && batch && n_tok > 1;
 #ifdef STRATA_WITH_LOOP
@@ -794,7 +794,7 @@ void shared_expert_multi(int n_tok, const float* x, const uint16_t* x_bf16, cons
         loop_lora_add(gate, (int) n_ff, out, (int) n_embd, loop_pass, loop_layer, LoopTarget::kShDown, n_tok, stream);
     }
 #endif
-#if !defined(__HIPCC__)
+#if !defined(__HIPCC__) && (STRATA_VERIFY_MAX_T > 8)
     }
 #endif
     if (gate_deferred) {   // the caller computed g (raw) with the router and scales `out` in the combine
