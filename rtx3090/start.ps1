@@ -1,10 +1,11 @@
 # Starts Strata-3090-Qwen4 (an unofficial fork of Strata) on an RTX 3090.
 #
-# First start: name the run config Strata's own setup wrote for the model, and the draft model made by make-draft.ps1.
-#   .\start.ps1 -Config "D:\Strata\strata-<model>.json" -Draft "D:\Models\inco.pack"
-# Later starts remember both:
+# First start: name the draft model made by make-draft.ps1.  The model itself is found where Strata's own setup put it.
+#   .\start.ps1 -Draft "D:\Models\DFlash2\inco.pack"
+# Later starts remember it:
 #   .\start.ps1
 # Options:
+#   -Config FILE        the run config Strata's setup wrote (strata-qwen4-....json), when it is not found or there are several
 #   -Port 8080          the server's port
 #   -Context 131072     the longest chat in tokens, up to 1048576 (very long chats are much slower, see README.md)
 #   -Pictures cpu|gpu   read pictures; needs a config that setup made with pictures on.  gpu is quicker but takes VRAM from the model
@@ -35,7 +36,14 @@ $savedFile = Join-Path $root 'settings.json'; $saved = $null
 if (Test-Path -LiteralPath $savedFile) { $saved = Get-Content -LiteralPath $savedFile -Raw -Encoding UTF8 | ConvertFrom-Json }
 if (-not $Config -and $saved) { $Config = $saved.config }
 if (-not $Draft -and $saved) { $Draft = $saved.draft }
-if (-not $Config) { Stop-Start "Which model? Set it up with the original Strata first, then start this with`n  .\start.ps1 -Config <its strata-....json> -Draft <inco.pack>`nREADME.md has the steps." }
+if (-not $Config) {   # the tested models among what Strata's setup installed
+    $found = @(Get-ChildItem "$env:LOCALAPPDATA\Strata\install\strata-qwen4-35b-a3b-*.json" -ErrorAction SilentlyContinue | Where-Object {
+        try { $x = @((Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json).args); $i = [array]::IndexOf($x, '--native')
+              $i -ge 0 -and (Test-Path -LiteralPath $x[$i + 1]) -and $tested.ContainsKey((Get-Item -LiteralPath $x[$i + 1]).Length) } catch { $false } })
+    if ($found.Count -eq 1) { $Config = $found[0].FullName }
+    elseif ($found.Count -gt 1) { Stop-Start "Both tested models are installed. Choose one with -Config:`n  $($found.FullName -join "`n  ")" }
+    else { Stop-Start 'Neither tested model was found. Install Qwen4-35B-A3B UD-IQ4_XS or GSQ-RCO-IQ3_S with the original Strata first (README.md has the steps), or name its run config with -Config.' }
+}
 if (-not (Test-Path -LiteralPath $Config -PathType Leaf)) { Stop-Start "The run config was not found: $Config" }
 if (-not $Draft) { Stop-Start 'The draft model is missing. Make it with make-draft.ps1 (see README.md), then add -Draft <inco.pack>.' }
 if (-not (Test-Path -LiteralPath $Draft -PathType Leaf)) { Stop-Start "The draft model was not found: $Draft" }
@@ -66,6 +74,7 @@ $cfg = [ordered]@{
 if ($Pictures -ne 'off') {
     if (-not $src.vision.mmproj) { Stop-Start 'This model was set up without pictures. Run Strata''s setup again with pictures on.' }
     $cfg.vision = [ordered]@{ exe = "$root\engine\strata-vision.exe"; mmproj = (Get-FullPath $src.vision.mmproj); model = (Get-FullPath $src.vision.model); gpu = ($Pictures -eq 'gpu') }
+    if ($Pictures -eq 'cpu') { foreach ($k in 'max_tokens', 'threads') { if ($src.vision.$k) { $cfg.vision[$k] = $src.vision.$k } } }
 }
 $runFile = Join-Path $root "running-$Port.json"; $utf8 = New-Object Text.UTF8Encoding $false
 [IO.File]::WriteAllText($runFile, ($cfg | ConvertTo-Json -Depth 8), $utf8)
