@@ -93,13 +93,16 @@ def prepare(key, m, files, pictures):
     if ready.is_file() and trunk.is_file() and trunk.stat().st_size == m["trunk"][0] and (pack / "tokenizer" / "vocab.json").is_file():
         print("Already prepared.")
     else:
+        part1 = find(files, m["part1"])
+        if not part1:
+            stop(f"The prepared model is gone, and so is the download it is made from:\n{missing(files, m['part1'])}\nDownload it again with the link in README.md.")
         shutil.rmtree(folder, ignore_errors=True)               # what an interrupted run left
         folder.mkdir(parents=True)
         need = m["trunk"][0] + 2 * GB
         if shutil.disk_usage(folder).free < need:
             stop(f"Not enough room: preparing this model needs {need / GB:.0f} GB free on {folder.anchor}")
         print("Preparing the model (a few minutes, one time) ...", flush=True)
-        tool("qwen4_split_gguf.py", "--gguf", find(files, m["part1"]), "--out", trunk)
+        tool("qwen4_split_gguf.py", "--gguf", part1, "--out", trunk)
         print("Checking the result ...", flush=True)
         if trunk.stat().st_size != m["trunk"][0] or sha256(trunk) != m["trunk"][1]:
             trunk.unlink()

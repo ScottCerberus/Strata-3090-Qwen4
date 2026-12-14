@@ -15,16 +15,6 @@ function Stop-Start([string]$why) { Write-Host $why -ForegroundColor Yellow; exi
 
 if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { Stop-Start "Port $Port is already in use. If that is this server, it is running: http://127.0.0.1:$Port. Otherwise pick another port with -Port." }
 
-# ---- the card
-if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) { Stop-Start "No NVIDIA driver was found. This version is for the RTX 3090; for other cards use the original Strata: $official" }
-$gpu = @(& nvidia-smi '--query-gpu=index,name,memory.used' '--format=csv,noheader,nounits' | ForEach-Object {
-    $f = $_ -split ',\s*'; [pscustomobject]@{ Index = [int]$f[0]; Name = $f[1].Trim(); Used = $f[2] -as [int] } } |
-    Where-Object { $_.Name -match '^NVIDIA GeForce RTX 3090( Ti)?$' } | Sort-Object Used)[0]
-if (-not $gpu) { Stop-Start "No RTX 3090 or RTX 3090 Ti was found. For other cards use the original Strata, which is tuned for them: $official" }
-if ($gpu.Name -like '*Ti') { Write-Host 'Note: the RTX 3090 Ti is expected to work but has not been tested.' }
-if ($gpu.Used -gt 1500) { Stop-Start "The $($gpu.Name) already has $($gpu.Used) MiB in use. Close the program that is using it first." }
-if ($Lan -and -not $ApiKey) { Stop-Start 'With -Lan, anyone on the network could use the server. Set a key too: -Lan -ApiKey "your-key"' }
-
 # ---- the model setup prepared, all of it in this folder
 $prepared = Join-Path $root 'prepared'; $savedFile = Join-Path $root 'settings.json'
 $have = @('unsloth', 'daslab' | Where-Object { Test-Path -LiteralPath "$prepared\$_\ready.json" })
@@ -39,6 +29,16 @@ function Get-FullPath([string]$p) { if ([IO.Path]::IsPathRooted($p)) { $p } else
 $native = "$prepared\$Model\trunk40.gguf"; $pack = "$prepared\$Model\pack"; $ple = Get-FullPath $src.part2
 $profile40 = "$prepared\expert-profile.bin"; $Draft = "$prepared\inco.pack"
 foreach ($f in $native, "$pack\tokenizer", $ple, $profile40, $Draft) { if (-not (Test-Path -LiteralPath $f)) { Stop-Start "This file is missing: $f`nRun setup.bat again." } }
+
+# ---- the card
+if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) { Stop-Start "No NVIDIA driver was found. This version is for the RTX 3090; for other cards use the original Strata: $official" }
+$gpu = @(& nvidia-smi '--query-gpu=index,name,memory.used' '--format=csv,noheader,nounits' | ForEach-Object {
+    $f = $_ -split ',\s*'; [pscustomobject]@{ Index = [int]$f[0]; Name = $f[1].Trim(); Used = $f[2] -as [int] } } |
+    Where-Object { $_.Name -match '^NVIDIA GeForce RTX 3090( Ti)?$' } | Sort-Object Used)[0]
+if (-not $gpu) { Stop-Start "No RTX 3090 or RTX 3090 Ti was found. For other cards use the original Strata, which is tuned for them: $official" }
+if ($gpu.Name -like '*Ti') { Write-Host 'Note: the RTX 3090 Ti is expected to work but has not been tested.' }
+if ($gpu.Used -gt 1500) { Stop-Start "The $($gpu.Name) already has $($gpu.Used) MiB in use. Close the program that is using it first." }
+if ($Lan -and -not $ApiKey) { Stop-Start 'With -Lan, anyone on the network could use the server. Set a key too: -Lan -ApiKey "your-key"' }
 
 # ---- the run config
 $opt = @('--vram-reserve-mib', $(if ($Pictures -eq 'gpu') { '700' } else { '512' }), '--spec', '8', '--draft-conf', '0.35', '--short-read', '128', '--conversation-cache-slots', '16', '--lookup-max-t', '16')
