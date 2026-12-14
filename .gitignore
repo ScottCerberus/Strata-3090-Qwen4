@@ -127,3 +127,8 @@ node_modules/
 
 # scratch folder of local audit scripts (never committed)
 _tmp_audit/
+
+# rtx3090/start.ps1 writes these on the user's PC
+/rtx3090/settings.json
+/rtx3090/running-*
+/rtx3090/logs/
