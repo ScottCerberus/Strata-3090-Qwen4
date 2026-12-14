@@ -41,7 +41,7 @@ Everything runs from one folder. The original Strata is not needed, and if you h
 
 You need an RTX 3090 with nothing else using its memory, NVIDIA driver 580.65 or newer, and about 60 GB of free disk space for one model. About 20 GB of that can be freed after setup.
 
-**1. Download this fork** from its Releases page and extract it where you want to keep it.
+**1. Download this fork** from its [Releases page](https://github.com/ScottCerberus/Strata-3090-Qwen4/releases) and extract it where you want to keep it.
 
 **2. Download the model files** from huggingface.co into the `models` folder inside it. They are not included here. Choose one model and take both its files:
 
