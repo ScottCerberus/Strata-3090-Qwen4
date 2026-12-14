@@ -20,6 +20,8 @@ function Stop-Start([string]$why) { Write-Host $why -ForegroundColor Yellow; exi
 # the two tested models, by the size of their prepared file (the engine checks the contents too)
 $tested = @{ 19922402432 = 'Unsloth UD-IQ4_XS'; 16127163712 = 'ISTA-DASLab GSQ-RCO IQ3_S' }
 
+if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { Stop-Start "Port $Port is already in use. If that is this server, it is running: http://127.0.0.1:$Port. Otherwise pick another port with -Port." }
+
 # ---- the card
 if (-not (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) { Stop-Start "No NVIDIA driver was found. This version is for the RTX 3090; for other cards use the original Strata: $official" }
 $gpu = @(& nvidia-smi '--query-gpu=index,name,memory.used' '--format=csv,noheader,nounits' | ForEach-Object {
@@ -28,7 +30,6 @@ $gpu = @(& nvidia-smi '--query-gpu=index,name,memory.used' '--format=csv,noheade
 if (-not $gpu) { Stop-Start "No RTX 3090 or RTX 3090 Ti was found. For other cards use the original Strata, which is tuned for them: $official" }
 if ($gpu.Name -like '*Ti') { Write-Host 'Note: the RTX 3090 Ti is expected to work but has not been tested.' }
 if ($gpu.Used -gt 1500) { Stop-Start "The $($gpu.Name) already has $($gpu.Used) MiB in use. Close the program that is using it first." }
-if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue) { Stop-Start "Port $Port is already in use. Pick another one with -Port." }
 if ($Lan -and -not $ApiKey) { Stop-Start 'With -Lan, anyone on the network could use the server. Set a key too: -Lan -ApiKey "your-key"' }
 
 # ---- the model and the draft model: from this start, or remembered from the last one
