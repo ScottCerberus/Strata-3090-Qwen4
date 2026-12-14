@@ -39,8 +39,11 @@ def main() -> int:
     shutil.copytree(a.python, a.out / "control" / "python", ignore=SKIP)
     subprocess.run([str(a.out / "control" / "python" / "python.exe"), "-B", "-c", "import jinja2, yaml, regex, psutil, requests, numpy, PIL, tqdm"], check=True)
     shutil.copytree(a.engine, a.out / "engine")
-    for f in ("start.ps1", "stop.ps1", "make-draft.ps1"):
+    for f in ("setup.bat", "start.bat", "start.ps1", "stop.bat", "stop.ps1"):
         shutil.copy2(HERE / f, a.out / f)
+    shutil.copy2(HERE / "setup_model.py", a.out / "control" / "setup_model.py")
+    (a.out / "models").mkdir()
+    (a.out / "models" / "PUT THE DOWNLOADED MODEL FILES HERE.txt").write_text("README.md has the links.\n")
     shutil.copy2(REPO / "LICENSE", a.out / "LICENSE")
     readme = (REPO / "README.md").read_text(encoding="utf-8")
     head, rest = readme.split("## Build it yourself", 1)   # for the source tree: its links have no target in the download

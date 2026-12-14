@@ -37,33 +37,38 @@ With the RTX 4060, and with UD-Q4_K_XL on the RTX 3090, the faster kernels staye
 
 ## Set it up (Windows)
 
-You need an RTX 3090 with nothing else using its memory, and NVIDIA driver 580.65 or newer.
+Everything runs from one folder. The original Strata is not needed, and if you have it, this does not touch it.
 
-1. **Install the model with the original Strata.** [Install Strata](https://github.com/Niko1221/Strata#install), then install Qwen4-35B-A3B **UD-IQ4_XS** or **GSQ-RCO-IQ3_S** in it. Close Strata afterwards so the card is free. This fork uses the files where they are.
-2. **Download this fork** from its Releases page and extract it.
-3. **Make the draft model.** Download `model.safetensors` and `config.json` from [incoai/Qwen4-35B-A3B-DFlash2](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2/tree/main) into one folder. Then open PowerShell in the folder of this fork and run:
+You need an RTX 3090 with nothing else using its memory, NVIDIA driver 580.65 or newer, and about 60 GB of free disk space for one model. About 20 GB of that can be freed after setup.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\make-draft.ps1 -Folder "D:\Models\DFlash2"
-   ```
+**1. Download this fork** from its Releases page and extract it where you want to keep it.
 
-4. **Start it:**
+**2. Download the model files** from huggingface.co into the `models` folder inside it. They are not included here. Choose one model and take both its files:
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\start.ps1 -Draft "D:\Models\DFlash2\inco.pack"
-   ```
+| Model | File 1 | File 2 |
+|---|---|---|
+| **Unsloth UD-IQ4_XS** | [Part 1](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf) (20.5 GB) | [Part 2](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf) (11.5 GB) |
+| **ISTA-DASLab GSQ-RCO IQ3_S** | [Part 1](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/57c1c9fe6aeb68330d48cbe970f17e514896ba88/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf) (16.6 GB) | [Part 2](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf) (21.8 GB), from Unsloth |
 
-   It should say `streaming kernels on` and then give the address, `http://127.0.0.1:8080`. Open that in a browser to chat, or use it in any program that takes an OpenAI-compatible address (`http://127.0.0.1:8080/v1`).
+Then add the draft model, which both need: [model.safetensors](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2/resolve/c5a9152602aa9af9165e518f1df3aa09688217fe/model.safetensors) (0.8 GB) and [config.json](https://huggingface.co/incoai/Qwen4-35B-A3B-DFlash2/resolve/c5a9152602aa9af9165e518f1df3aa09688217fe/config.json).
 
-After the first time, `start.ps1` needs no options. Stop it with `stop.ps1`.
+To read pictures, also add [mmproj-BF16.gguf](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/mmproj-BF16.gguf) (0.9 GB).
 
-### Options of `start.ps1`
+**3. Run `setup.bat`.** It checks the files and prepares them for the engine, which takes a few minutes. It downloads nothing. At the end it lists the downloads you can delete.
+
+**4. Run `start.bat`.** It should say `streaming kernels on` and then give the address, `http://127.0.0.1:8080`. Open that in a browser to chat, or use it in any program that takes an OpenAI-compatible address (`http://127.0.0.1:8080/v1`).
+
+Stop it with `stop.bat`. To remove it all, stop it and delete the folder.
+
+Already have the files in another folder? Use `setup.bat "D:\My models"`. They are left where they are, so keep them there.
+
+### Options of `start.bat`
 
 | Option | What it does |
 |---|---|
-| `-Config FILE` | Uses this run config from Strata's setup. Needed when both models are installed, or when yours is not found. They are in `%LOCALAPPDATA%\Strata\install` |
+| `-Model unsloth` or `-Model daslab` | Chooses the model when both are set up. Otherwise the last one is used |
 | `-Context 1048576` | Allows chats up to this many tokens (default 131072, the most 1048576) |
-| `-Pictures cpu` or `-Pictures gpu` | Reads pictures, if the model was installed with them. `gpu` reads them faster but leaves less room for the model |
+| `-Pictures cpu` or `-Pictures gpu` | Reads pictures, if the picture file was there at setup. `gpu` reads them faster but leaves less room for the model |
 | `-Port 8080` | Uses another port |
 | `-Lan -ApiKey "your-key"` | Lets other PCs on your network use it, with this key |
 
