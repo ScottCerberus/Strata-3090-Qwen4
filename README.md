@@ -13,27 +13,40 @@ The engine checks the card and the contents of the model file. Both must be on t
 
 ## Speed
 
-Measured on one RTX 3090 (24 GB, Windows 10, Threadripper 1900X, 96 GB RAM) against the official v0.2.30 engine. Average of two rounds on the same day. The v0.2.31 engine differs from that one only in its version number.
+Measured on one RTX 3090 (24 GB, Windows 10, Threadripper 1900X, 96 GB RAM) against the official Strata v0.2.31, in two rounds on the same day. All numbers are tokens per second, except the last line.
 
-| Replies, tokens per second | Strata v0.2.30 | This fork | |
-|---|---:|---:|---:|
-| **UD-IQ4_XS**, 30 prompts of 8 kinds | 255 | 310 | **+21%** |
-| **GSQ-RCO IQ3_S**, 30 prompts of 8 kinds | 240 | 305 | **+27%** |
-| UD-IQ4_XS, rewriting given text | 472 | 687 | +45% |
-| GSQ-RCO IQ3_S, rewriting given text | 410 | 593 | +45% |
+| Type of request | UD-IQ4_XS, Strata | This fork | | GSQ-RCO IQ3_S, Strata | This fork | |
+|---|---:|---:|---:|---:|---:|---:|
+| **All 30 prompts** | 252 | 311 | **+23%** | 244 | 297 | **+22%** |
+| Rewriting given text | 472 | 681 | +44% | 416 | 574 | +38% |
+| Maths | 359 | 479 | +33% | 347 | 502 | +45% |
+| Code | 306 | 404 | +32% | 301 | 416 | +38% |
+| Language and translation | 216 | 272 | +26% | 224 | 281 | +25% |
+| Structured output, such as JSON | 286 | 359 | +26% | 277 | 365 | +32% |
+| Long documents | 218 | 267 | +22% | 200 | 217 | +9% |
+| Agent-style tasks | 243 | 296 | +22% | 248 | 314 | +26% |
+| Creative writing | 208 | 247 | +19% | 203 | 243 | +20% |
+| Chat | 227 | 261 | +15% | 229 | 275 | +20% |
+| Wait before a follow-up reply starts | 112 ms | 65 ms | -42% | 125 ms | 88 ms | -30% |
 
-| Wait before the reply starts | Strata v0.2.30 | This fork |
-|---|---:|---:|
-| UD-IQ4_XS, follow-up message | 111 ms | 66 ms |
-| GSQ-RCO IQ3_S, follow-up message | 125 ms | 77 ms |
-
-Prompts of 9,000 to 38,000 tokens are read 1 to 2% faster than by the first release of this fork with the two main models, at about 5,000 tokens per second.
+Prompts of 9,000 to 38,000 tokens are read 2 to 4% faster, at about 5,000 tokens per second.
 
 Both sides used the same server, draft model, 1M context limit and settings, except for three wait settings only this fork has. So this is not a comparison with a default Strata install, which drafts differently.
 
 ## Quality
 
-The faster kernels round slightly differently, so replies are **not word-for-word the same** as the original's. On 240 short math problems, the original answered 240 correctly and this fork 239 or 240, with each of the two main models. When 20 long chats were used in turns, all 100 checks of their details were right on both.
+The faster kernels round slightly differently, so replies are **not word-for-word the same** as the original's. These tests compare how many answers are right:
+
+| Right answers | UD-IQ4_XS, Strata | This fork | GSQ-RCO IQ3_S, Strata | This fork |
+|---|---:|---:|---:|---:|
+| Coding: 30 Python tasks, the code is run against tests | 29 | 28 | 29 | 29 |
+| Step by step: 30 reasoning problems, thinking on | 30 | 30 | 30 | 30 |
+| Structured data: 320 texts to JSON, thinking off | 319 | 320 | 248 | 247 |
+| Short maths problems: 240 | 240 | 239 | 240 | 240 |
+
+**For JSON, use UD-IQ4_XS.** With thinking off, GSQ-RCO IQ3_S often starts its reply with an empty `[]`, on the original too.
+
+When 20 long chats were used in turns, all 100 checks of their details were right on both.
 
 Some names come out wrong now and then, on the original too. 240 questions about the authors of well-known books, asked four times each, gave 956 correct answers of 960 on the original and 960 on this fork, with each of the two main models. With UD-Q4_K_XL it was 956 and 952.
 
@@ -82,7 +95,7 @@ Thinking is off unless you turn it on in the chat settings or the request.
 
 These work the same way: put both files in the `models` folder and run `setup.bat`. With several downloads in the folder, `setup.bat -Model NAME` prepares one of them. All Unsloth files here share the same part 2, so one copy is enough.
 
-| Model | File 1 | File 2 | Name | Strata v0.2.30, tok/s | This fork, tok/s | | Of 240 math problems |
+| Model | File 1 | File 2 | Name | Strata, tok/s | This fork, tok/s | | Of 240 math problems |
 |---|---|---|---|---:|---:|---:|---|
 | Unsloth UD-IQ1_S | [Part 1](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf) (9.8 GB) | [Part 2](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00002-of-00002.gguf) | `ud-iq1_s` | 270 | 322 | +19% | 237 |
 | Unsloth UD-IQ1_M | [Part 1](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00001-of-00002.gguf) (10.8 GB) | [Part 2](https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ1_M/Qwen4-35B-A3B-UD-IQ1_M-00002-of-00002.gguf) | `ud-iq1_m` | 263 | 318 | +21% | short check |
@@ -102,11 +115,9 @@ These work the same way: put both files in the `models` folder and run `setup.ba
 | ISTA-DASLab GSQ-RCO Q2_K_XL | [Part 1](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5ad37d0645bfce69cab202c1077fad1243e25bed/Qwen4-35B-A3B-GSQ-RCO-Q2_K_XL-00001-of-00002.gguf) (14.5 GB) | Part 2 of GSQ-RCO IQ3_S above | `gsq-q2_k_xl` | 254 | 309 | +22% | 240 |
 | ISTA-DASLab GSQ-RCO IQ3_XXS | [Part 1](https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5ad37d0645bfce69cab202c1077fad1243e25bed/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf) (15.5 GB) | Part 2 of GSQ-RCO IQ3_S above | `gsq-iq3_xxs` | 249 | 303 | +22% | short check |
 
-The speeds are for the same 30 prompts. The original's are the average of two runs, this fork's are one run, except GSQ-RCO Q2_K_XL with two. The last column is how many this fork answered correctly; the original had 239 with GSQ-RCO Q2_K_XL and 236 with UD-IQ1_S, and was not asked with the others. "Short check" means 12 easy questions and one fact found in a long text, all correct. UD-IQ4_NL, UD-Q4_K_S, UD-Q4_K_M and UD-Q4_K_XL do not fit on the card completely, so a few experts stay in regular RAM.
+The speeds are for the same 30 prompts, with the v0.2.30 engine, which v0.2.31 still uses on NVIDIA cards. The original's are the average of two runs, this fork's are one run, except GSQ-RCO Q2_K_XL with two. The last column is how many this fork answered correctly; the original had 239 with GSQ-RCO Q2_K_XL and 236 with UD-IQ1_S, and was not asked with the others. "Short check" means 12 easy questions and one fact found in a long text, all correct. UD-IQ4_NL, UD-Q4_K_S, UD-Q4_K_M and UD-Q4_K_XL do not fit on the card completely, so a few experts stay in regular RAM.
 
 ## Known limits
-
-- **Replies can be slower after a long prompt.** Once a prompt of about 12,000 to 38,000 tokens had been read, later short replies were 4 to 14% slower with the two main models, for the rest of that test. It did not show with UD-IQ1_S, which leaves more room on the card. Whether the original does this too was not measured.
 
 - **Very long chats are slower.** A chat's memory grows on the card and moves parts of the model to regular RAM. With UD-IQ4_XS about 94% of the experts were on the card at 107,000 tokens, 82% at 318,000 and 55% at 750,000. The original does this too. Near 750,000 tokens this fork may be slower than the original: in one pair of similar replies it was about 18% slower.
 - **Slightly less room for the model on other cards.** The larger program took the space of about 2% of the cached experts on an RTX 4060, and 0.2% with UD-Q4_K_XL on the RTX 3090.
