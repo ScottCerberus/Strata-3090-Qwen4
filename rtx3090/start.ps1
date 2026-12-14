@@ -1,12 +1,12 @@
 # Starts Strata-3090-Qwen4 (an unofficial fork of Strata) on an RTX 3090.  Run setup.bat once first.
 #   start.bat
 # Options:
-#   -Model unsloth|daslab   which model, when both are set up (the last one used otherwise)
+#   -Model NAME         which model, when several are set up (the last one used otherwise); setup.bat and README.md give the names
 #   -Port 8080          the server's port
 #   -Context 131072     the longest chat in tokens, up to 1048576 (very long chats are much slower, see README.md)
 #   -Pictures cpu|gpu   read pictures; needs the picture file at setup.  gpu is quicker but takes VRAM from the model
 #   -Lan -ApiKey KEY    let other PCs on the network use it; a key is required
-param([ValidateSet('unsloth', 'daslab')][string]$Model, [int]$Port = 8080, [ValidateRange(4096, 1048576)][int]$Context = 131072,
+param([string]$Model, [int]$Port = 8080, [ValidateRange(4096, 1048576)][int]$Context = 131072,
       [ValidateSet('off', 'cpu', 'gpu')][string]$Pictures = 'off', [switch]$Lan, [string]$ApiKey)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -17,13 +17,13 @@ if (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyCon
 
 # ---- the model setup prepared, all of it in this folder
 $prepared = Join-Path $root 'prepared'; $savedFile = Join-Path $root 'settings.json'
-$have = @('unsloth', 'daslab' | Where-Object { Test-Path -LiteralPath "$prepared\$_\ready.json" })
+$have = @(Get-ChildItem -LiteralPath $prepared -Directory -ErrorAction SilentlyContinue | Where-Object { Test-Path -LiteralPath "$($_.FullName)\ready.json" } | ForEach-Object Name)
 if (-not $have) { Stop-Start 'No model is set up yet. Download one from huggingface.co and run setup.bat (README.md has the links and steps).' }
 if (-not $Model) {
     $last = if (Test-Path -LiteralPath $savedFile) { (Get-Content -LiteralPath $savedFile -Raw -Encoding UTF8 | ConvertFrom-Json).model }
     $Model = if ($have -contains $last) { $last } else { $have[0] }
 }
-if ($have -notcontains $Model) { Stop-Start "The model $Model is not set up. Put its files in the models folder and run setup.bat." }
+if ($have -notcontains $Model) { Stop-Start "The model $Model is not set up. Put its files in the models folder and run setup.bat. Set up now: $($have -join ', ')" }
 $src = Get-Content -LiteralPath "$prepared\$Model\ready.json" -Raw -Encoding UTF8 | ConvertFrom-Json
 function Get-FullPath([string]$p) { if ([IO.Path]::IsPathRooted($p)) { $p } else { Join-Path $root $p } }
 $native = "$prepared\$Model\trunk40.gguf"; $pack = "$prepared\$Model\pack"; $ple = Get-FullPath $src.part2

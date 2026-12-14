@@ -24,6 +24,23 @@ constexpr uint64_t kTunedHeadBytes = 16ull << 20;
 inline constexpr TunedModel kTunedModels[] = {
     {"Qwen4-35B-A3B UD-IQ4_XS (2026-12-07)", 19922402432ull, 0x302409fa61232389ull},
     {"Qwen4-35B-A3B GSQ-RCO IQ3_S", 16127163712ull, 0xcb763573cc555aa7ull},
+    {"Qwen4-35B-A3B UD-IQ1_S", 9265290368ull, 0x8eabe1ecdb94f3b2ull},
+    {"Qwen4-35B-A3B UD-IQ1_M", 10339032192ull, 0x531f87f62fca50acull},
+    {"Qwen4-35B-A3B UD-IQ2_XXS", 11389738112ull, 0xa19ab82971e9ae04ull},
+    {"Qwen4-35B-A3B UD-IQ2_XS", 12467321984ull, 0x81fd9ca8c956c069ull},
+    {"Qwen4-35B-A3B UD-IQ2_S", 13533289600ull, 0xae633a8ae8ee895dull},
+    {"Qwen4-35B-A3B UD-IQ2_M", 14605950080ull, 0x274ac23e248347ecull},
+    {"Qwen4-35B-A3B UD-Q2_K_XL", 15674752128ull, 0x4c74891cf3193744ull},
+    {"Qwen4-35B-A3B UD-IQ3_XXS", 16728177792ull, 0xfce935fe064461f8ull},
+    {"Qwen4-35B-A3B UD-IQ3_S", 17802148992ull, 0x477a7cfc3a47bfdcull},
+    {"Qwen4-35B-A3B UD-Q3_K_XL", 18873957504ull, 0xeddaf2ddf0081c40ull},
+    {"Qwen4-35B-A3B UD-IQ4_NL", 20987886720ull, 0x5f566ada12bcbe62ull},
+    {"Qwen4-35B-A3B UD-Q4_K_S", 22061628544ull, 0x4019545655aeea7cull},
+    {"Qwen4-35B-A3B UD-Q4_K_M", 23070448768ull, 0x170b7ca13023f0cfull},
+    {"Qwen4-35B-A3B GSQ-RCO IQ2_S", 12899605824ull, 0x383f81622544ee88ull},
+    {"Qwen4-35B-A3B GSQ-RCO Q2_K_XL", 13976141120ull, 0x9fc561ef0141245full},
+    {"Qwen4-35B-A3B GSQ-RCO IQ3_XXS", 15051128128ull, 0x2b4087f28e95bd67ull},
+    {"Qwen4-35B-A3B UD-Q4_K_XL", 24125226112ull, 0xa8b4df8ee6e6d612ull},
 };
 
 inline bool& tuned_model_flag() { static bool v = false; return v; }
